@@ -7,20 +7,14 @@ use core::ffi::c_int;
 use core::hint::spin_loop;
 use core::sync::atomic::{AtomicI32, AtomicU32, AtomicUsize, Ordering};
 use rsqlite_vfs::ffi::{
-    SQLITE_BUSY, SQLITE_MISUSE, SQLITE_MUTEX_FAST, SQLITE_MUTEX_RECURSIVE,
+    sqlite3_mutex, SQLITE_BUSY, SQLITE_MISUSE, SQLITE_MUTEX_FAST, SQLITE_MUTEX_RECURSIVE,
     SQLITE_MUTEX_STATIC_MAIN, SQLITE_MUTEX_STATIC_VFS3, SQLITE_OK,
 };
 
-/// SQLite's opaque mutex handle. Every pointer to it is a [`Mutex`], either allocated by
-/// [`mutex_alloc`] and released by [`mutex_free`], or one of the [`STATICS`] that live for the
-/// whole program.
-#[repr(C)]
-struct sqlite3_mutex {
-    _unused: [u8; 0],
-}
-
 /// `sqlite3_mutex_methods` from `sqlite3.h`, declared here because the Rust bindings are optional.
-/// SQLite copies the table and calls each method with the handles described on [`sqlite3_mutex`].
+/// SQLite copies the table and calls each method with a `sqlite3_mutex` that is always a
+/// [`Mutex`], either allocated by [`mutex_alloc`] and released by [`mutex_free`], or one of the
+/// [`STATICS`] that live for the whole program.
 #[repr(C)]
 struct sqlite3_mutex_methods {
     xMutexInit: unsafe extern "C" fn() -> c_int,
