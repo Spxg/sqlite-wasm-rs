@@ -153,6 +153,10 @@ jobs:
       run: wasm-pack test --chrome --headless --features ${{ matrix.features }} -Z build-std=panic_abort,std
     - name: Test SQLite across workers sharing memory (${{ matrix.features }})
       run: wasm-pack test --chrome --headless --features ${{ matrix.features }},threadsafe -Z build-std=panic_abort,std
+    - name: Test SAH pool with shared memory
+      if: matrix.features == 'wasm-bindgen'
+      working-directory: crates/sqlite-wasm-vfs
+      run: wasm-pack test --chrome --headless --features sahpool -Z build-std=panic_abort,std
 
   test_msrv:
     runs-on: ubuntu-latest
