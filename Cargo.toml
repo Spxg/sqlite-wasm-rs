@@ -79,6 +79,14 @@ name = "threadsafe_fallback"
 required-features = ["bindings", "threadsafe"]
 
 [[test]]
+name = "threadsafe_memvfs_util"
+required-features = ["bindings", "threadsafe"]
+
+[[test]]
+name = "threadsafe_memvfs_util_single_thread"
+required-features = ["bindings", "threadsafe"]
+
+[[test]]
 name = "threadsafe_sqlcipher"
 required-features = ["bindings", "threadsafe", "sqlcipher"]
 
