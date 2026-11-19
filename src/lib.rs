@@ -22,3 +22,6 @@ pub use rsqlite_vfs as vfs;
 pub use bindings::*;
 
 pub use host::WasmOsCallback;
+
+#[cfg(feature = "wasm-bindgen")]
+pub use host::{memvfs_util, MemVfsUtilError};
