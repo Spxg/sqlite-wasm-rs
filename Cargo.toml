@@ -63,6 +63,10 @@ name = "sqlcipher"
 required-features = ["bindings", "wasm-bindgen", "sqlcipher"]
 
 [[test]]
+name = "memvfs_util"
+required-features = ["bindings", "wasm-bindgen"]
+
+[[test]]
 name = "threadsafe"
 required-features = ["bindings", "threadsafe"]
 
