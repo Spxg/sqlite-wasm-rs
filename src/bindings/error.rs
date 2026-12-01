@@ -1,6 +1,7 @@
 use core::error;
 use core::ffi::c_int;
 use core::fmt;
+use core::num::NonZeroI32;
 
 /// Primary SQLite error categories.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,12 +62,16 @@ pub enum ErrorCode {
 pub struct Error {
     /// Primary category, or [`ErrorCode::Unknown`] for unmapped codes.
     pub code: ErrorCode,
-    /// Original result code, including extended error bits.
-    pub extended_code: c_int,
+    /// Original nonzero result code, including extended error bits.
+    pub extended_code: NonZeroI32,
 }
 
 impl Error {
-    /// Wraps a result code without validating that it represents an error.
+    /// Wraps a nonzero SQLite result code.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `result_code` is `SQLITE_OK` (zero).
     #[must_use]
     pub fn new(result_code: c_int) -> Self {
         let code = match result_code & 0xff {
@@ -98,7 +103,7 @@ impl Error {
 
         Self {
             code,
-            extended_code: result_code,
+            extended_code: NonZeroI32::new(result_code).expect("Non-zero error code"),
         }
     }
 }
@@ -109,14 +114,14 @@ impl fmt::Display for Error {
             f,
             "Error code {}: {}",
             self.extended_code,
-            code_to_str(self.extended_code)
+            code_to_str(self.extended_code.into())
         )
     }
 }
 
 impl error::Error for Error {
     fn description(&self) -> &str {
-        code_to_str(self.extended_code)
+        code_to_str(self.extended_code.into())
     }
 }
 
