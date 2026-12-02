@@ -75,7 +75,7 @@ jobs:
         printf "[patch.crates-io]\n" >> Cargo.toml
         printf "sqlite-wasm-rs = { path = \"..\" }\n" >> Cargo.toml
         printf "rsqlite-vfs = { path = \"../crates/rsqlite-vfs\" }\n" >> Cargo.toml
-        WASM_BINDGEN_TEST_TIMEOUT=60 wasm-pack test --node --features modern-full,sqlite-wasm-rs/wasm-bindgen
+        WASM_BINDGEN_TEST_TIMEOUT=60 wasm-pack test --node --features modern-full,wasm-bindgen
 
   test_host_examples:
     runs-on: ubuntu-latest
@@ -114,6 +114,7 @@ jobs:
       run: |
         rustup target add wasm32-unknown-unknown
         cargo clippy --no-default-features --target wasm32-unknown-unknown -- -D warnings
+        cargo clippy --no-default-features --features wasm-bindgen --target wasm32-unknown-unknown -- -D warnings
         cargo clippy --features wasm-bindgen,sqlite3mc,bindgen --target wasm32-unknown-unknown -- -D warnings
         cargo clippy --features wasm-bindgen,sqlcipher,bindgen --target wasm32-unknown-unknown -- -D warnings
 
