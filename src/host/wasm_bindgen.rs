@@ -39,6 +39,24 @@ pub(super) fn sleep(duration: Duration) {
     let _ = wait();
 }
 
+/// Reports whether this thread may wait on the module's memory, for the mutexes of the `threadsafe` feature.
+#[cfg(all(feature = "threadsafe", target_feature = "atomics"))]
+pub(crate) fn can_block() -> bool {
+    // `Atomics.wait` throws on unshared memory and where the thread may not block, and a zero timeout returns at once.
+    let memory = wasm_bindgen::memory().unchecked_into::<WebAssembly::Memory>();
+    let words = Int32Array::new(&memory.buffer());
+    Atomics::wait_with_timeout(&words, 0, 0, 0.0).is_ok()
+}
+
+/// Reports whether the module's memory is shared, for the `threadsafe` feature when `cfg` lacks `atomics`.
+#[cfg(all(feature = "threadsafe", not(target_feature = "atomics")))]
+pub(crate) fn memory_is_shared() -> bool {
+    let memory = wasm_bindgen::memory().unchecked_into::<WebAssembly::Memory>();
+    // A `SharedArrayBuffer` is no `ArrayBuffer` instance. Testing for `ArrayBuffer` needs no
+    // `SharedArrayBuffer` global, which browsers omit without cross-origin isolation.
+    !memory.buffer().is_instance_of::<js_sys::ArrayBuffer>()
+}
+
 /// Returns UTC Unix milliseconds from JavaScript's clock.
 pub(super) fn now_ms() -> Option<i64> {
     let milliseconds = Date::now();
