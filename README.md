@@ -6,22 +6,25 @@
 
 ```toml
 [dependencies]
-sqlite-wasm-rs = { version = "0.6", features = ["wasm-bindgen"] }
+sqlite-wasm-rs = { version = "0.7", features = ["wasm-bindgen"] }
 ```
 
 ```toml
 [dependencies]
 # Encryption is supported by SQLite3MultipleCiphers
 # See <https://utelle.github.io/SQLite3MultipleCiphers>
-sqlite-wasm-rs = { version = "0.6", features = ["wasm-bindgen", "sqlite3mc"] }
+sqlite-wasm-rs = { version = "0.7", features = ["wasm-bindgen", "sqlite3mc"] }
 ```
 
 ```toml
 [dependencies]
 # Encryption is supported by SQLCipher
 # See <https://www.zetetic.net/sqlcipher/>
-sqlite-wasm-rs = { version = "0.6", features = ["wasm-bindgen", "sqlcipher"] }
+sqlite-wasm-rs = { version = "0.7", features = ["wasm-bindgen", "sqlcipher"] }
 ```
+
+Raw C-style Rust bindings are gated behind the default `bindings` feature.
+Disable it with `default-features = false` when linking SQLite through another FFI crate such as `libsqlite3-sys`.
 
 ```rust
 use sqlite_wasm_rs as ffi;

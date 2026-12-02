@@ -1,6 +1,60 @@
 # `sqlite-wasm-rs` Change Log
 --------------------------------------------------------------------------------
 
+## [0.7.0](https://github.com/Spxg/sqlite-wasm-rs/compare/0.6.3...0.7.0)
+
+### Breaking changes
+
+* Remove `libsqlite3-sys` compatibility helpers (`Error`, `ErrorCode`, `error_code`,
+  and `Default` impls for `sqlite3_vtab` and `sqlite3_vtab_cursor`). `SQLITE_STATIC`
+  and `SQLITE_TRANSIENT` remain available.
+
+* Simplify link-time C ABI host hooks when `wasm-bindgen` is disabled to four
+  functions (`sqlite_wasm_sleep`, `sqlite_wasm_now_ms`, `sqlite_wasm_random`, and
+  `sqlite_wasm_tz_offset`, returning `0` on success). Make the `host` module private
+  (`host::OK`, `host::Error`, `host::Result`, and `host::LocalTime` are removed;
+  `WasmOsCallback` remains exported at the crate root).
+
+* Trim non-essential default SQLite compile flags (`SQLITE_DEFAULT_CACHE_SIZE=-16384`,
+  `SQLITE_DEFAULT_PAGE_SIZE=8192`, `SQLITE_ENABLE_BYTECODE_VTAB`,
+  `SQLITE_ENABLE_DBPAGE_VTAB`, `SQLITE_ENABLE_STMTVTAB`,
+  `SQLITE_ENABLE_OFFSET_SQL_FUNC`, and `SQLITE_ENABLE_UNKNOWN_SQL_FUNCTION`).
+  Re-enable any needed flags through `SQLITE_WASM_RS_FLAGS`.
+
+### Added
+
+* Add an optional `bindings` feature (enabled by default) gating the Rust SQLite
+  bindings so crates such as `libsqlite3-sys` can disable it with
+  `default-features = false` and link only the bundled SQLite C library and shim.
+
+* Expose `sqlite3_close_v2`, `sqlite3_create_collation`, `sqlite3_create_function`,
+  `sqlite3_create_module`, and `sqlite3_prepare` in the generated bindings by
+  removing `libsqlite3-sys`-only bindgen blocklists.
+
+### Changed
+
+* Update SQLCipher to 4.21.0 through `sqlcipher-src` 421.0.0.
+  [#224](https://github.com/Spxg/sqlite-wasm-rs/pull/224)
+
+* Update SQLite3MC to 2.7.1 (SQLite 3.54.1) through `sqlite3mc-src` 207.1.0.
+  [#225](https://github.com/Spxg/sqlite-wasm-rs/pull/225)
+
+* Move `sqlite3_load_extension` and `sqlite3_enable_load_extension` stubs into
+  `shim/sqlite3_stub.c` as internal C symbols and call the `wasm-bindgen` host
+  adapter directly without `#[export_name]`, avoiding Wasm export pollution.
+
+* Compute `struct tm` from Unix time and UTC offset in `shim`, use `Date::now()`
+  in the `wasm-bindgen` clock adapter, and use `alloc::alloc::alloc_zeroed` in
+  `rust_sqlite_wasm_calloc`.
+
+### Fixed
+
+* Validate pointer and length bounds in `rust_sqlite_wasm_getentropy` and
+  `rust_sqlite_wasm_localtime`, clamp sub-microsecond non-zero sleeps to `1` us,
+  and validate `getTimezoneOffset()` finiteness.
+
+--------------------------------------------------------------------------------
+
 ## [0.6.3](https://github.com/Spxg/sqlite-wasm-rs/compare/0.6.2...0.6.3)
 
 ### Changed

@@ -6,7 +6,7 @@ SQLite VFS implementations for `wasm32-unknown-unknown`.
 
 ```toml
 [dependencies]
-sqlite-wasm-rs = { version = "0.6", features = ["wasm-bindgen"] }
+sqlite-wasm-rs = { version = "0.7", features = ["wasm-bindgen"] }
 sqlite-wasm-vfs = { version = "0.3", features = ["sahpool"] }
 ```
 
