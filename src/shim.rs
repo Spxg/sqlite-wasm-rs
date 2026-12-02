@@ -5,10 +5,7 @@ use core::alloc::Layout;
 use core::ffi::{c_char, c_int, c_long, c_longlong, c_void};
 use core::ptr;
 
-#[allow(non_camel_case_types)]
 type c_size_t = usize;
-
-#[allow(non_camel_case_types)]
 type c_time_t = c_longlong;
 
 /// Matches [Emscripten's `struct tm`](https://github.com/emscripten-core/emscripten/blob/df69e2ccc287beab6f580f33b33e6b5692f5d20b/system/lib/libc/musl/include/time.h#L40).
@@ -82,7 +79,7 @@ fn unix_to_tm(unix_s: i64, offset_s: i32) -> Option<tm> {
     let days = local_s.div_euclid(86_400);
     let secs = local_s.rem_euclid(86_400) as i32;
     // Howard Hinnant's civil-from-days algorithm (proleptic Gregorian calendar).
-    let z = days.checked_add(719_468)?;
+    let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);
     let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
@@ -91,9 +88,7 @@ fn unix_to_tm(unix_s: i64, offset_s: i32) -> Option<tm> {
     let day = (doy - (153 * mp + 2) / 5 + 1) as i32;
     let month = (if mp < 10 { mp + 3 } else { mp - 9 }) as i32;
     let year = yoe + era * 400 + i64::from(month <= 2);
-    let tm_year = year
-        .checked_sub(1900)
-        .and_then(|y| c_int::try_from(y).ok())?;
+    let tm_year = c_int::try_from(year - 1900).ok()?;
     const MONTH_DAYS: [i32; 12] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
     let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
     let yearday = MONTH_DAYS[(month - 1) as usize] + (day - 1) + i32::from(month > 2 && leap);
@@ -159,14 +154,13 @@ fn allocation_layout(size: usize) -> Option<Layout> {
     Layout::from_size_align(size.checked_add(ALIGN)?, ALIGN).ok()
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn rust_sqlite_wasm_malloc(size: c_size_t) -> *mut c_void {
+#[inline]
+unsafe fn alloc_with(size: usize, alloc_fn: unsafe fn(Layout) -> *mut u8) -> *mut c_void {
     let Some(layout) = allocation_layout(size) else {
         return ptr::null_mut();
     };
 
-    let ptr = alloc::alloc::alloc(layout);
-
+    let ptr = alloc_fn(layout);
     if ptr.is_null() {
         return ptr::null_mut();
     }
@@ -174,6 +168,11 @@ pub unsafe extern "C" fn rust_sqlite_wasm_malloc(size: c_size_t) -> *mut c_void 
     *ptr.cast::<usize>() = size;
 
     ptr.add(ALIGN).cast()
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rust_sqlite_wasm_malloc(size: c_size_t) -> *mut c_void {
+    alloc_with(size, alloc::alloc::alloc)
 }
 
 /// Frees an allocation from this shim; a null pointer is a no-op.
@@ -232,15 +231,10 @@ pub unsafe extern "C" fn rust_sqlite_wasm_realloc(
 
 #[no_mangle]
 pub unsafe extern "C" fn rust_sqlite_wasm_calloc(num: c_size_t, size: c_size_t) -> *mut c_void {
-    let Some(total) = num.checked_mul(size) else {
-        return ptr::null_mut();
-    };
-
-    let ptr: *mut u8 = rust_sqlite_wasm_malloc(total).cast();
-    if !ptr.is_null() {
-        ptr::write_bytes(ptr, 0, total);
+    match num.checked_mul(size) {
+        Some(total) => alloc_with(total, alloc::alloc::alloc_zeroed),
+        None => ptr::null_mut(),
     }
-    ptr.cast()
 }
 
 /// Installs the default memory VFS during SQLite initialization.

@@ -7,12 +7,11 @@
 
 extern crate alloc;
 
-mod host;
-mod shim;
 #[cfg(feature = "bindings")]
-#[rustfmt::skip]
 #[allow(clippy::type_complexity)]
 mod bindings;
+mod host;
+mod shim;
 
 /// Types and utilities for implementing SQLite VFS.
 #[doc(inline)]

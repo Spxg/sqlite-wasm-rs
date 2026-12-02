@@ -1,7 +1,7 @@
 //! `wasm-bindgen` implementation of the host services.
 
 use core::time::Duration;
-use js_sys::{Array, Atomics, Date, Function, Int32Array, Math, Number, Reflect, WebAssembly};
+use js_sys::{Array, Atomics, Date, Function, Int32Array, Math, Reflect, WebAssembly};
 use wasm_bindgen::prelude::wasm_bindgen;
 use wasm_bindgen::{JsCast, JsValue};
 
@@ -11,10 +11,6 @@ use wasm_bindgen::{JsCast, JsValue};
 /// thread cannot block, including browser main threads. Does not require the
 /// Wasm `atomics` target feature.
 pub(super) fn sleep(duration: Duration) {
-    if duration.is_zero() {
-        return;
-    }
-
     // Fall back to a no-op if lookup, construction, or waiting fails.
     let wait = || -> Result<(), JsValue> {
         // Prefer the global SharedArrayBuffer constructor.
@@ -45,7 +41,7 @@ pub(super) fn sleep(duration: Duration) {
 
 /// Returns UTC Unix milliseconds from JavaScript's clock.
 pub(super) fn now_ms() -> Option<i64> {
-    let milliseconds = Date::new_0().get_time();
+    let milliseconds = Date::now();
     milliseconds.is_finite().then_some(milliseconds as i64)
 }
 
@@ -74,7 +70,7 @@ pub(super) fn random(buf: &mut [u8]) -> usize {
     if !fill_entropy(buf) {
         // Preserve the non-cryptographic VFS fallback, never used for encryption.
         for byte in buf.iter_mut() {
-            *byte = (Math::random() * 255000.0) as u32 as u8;
+            *byte = (Math::random() * 256.0) as u8;
         }
     }
     buf.len()
@@ -82,10 +78,7 @@ pub(super) fn random(buf: &mut [u8]) -> usize {
 
 /// Returns the host's local timezone offset from UTC in seconds at `unix_s`.
 pub(super) fn tz_offset(unix_s: i64) -> Option<i32> {
-    let date = Date::new(&Number::from(unix_s as f64 * 1000.0).into());
-    if !date.get_time().is_finite() {
-        return None;
-    }
+    let date = Date::new(&JsValue::from_f64(unix_s as f64 * 1000.0));
     let offset = date.get_timezone_offset();
     offset.is_finite().then_some(-(offset * 60.0) as i32)
 }

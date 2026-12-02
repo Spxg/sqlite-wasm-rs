@@ -17,11 +17,15 @@ mod ffi {
 }
 
 pub(crate) fn sleep(duration: Duration) {
+    if duration.is_zero() {
+        return;
+    }
+
     #[cfg(feature = "wasm-bindgen")]
     wasm_bindgen::sleep(duration);
 
     #[cfg(not(feature = "wasm-bindgen"))]
-    if !duration.is_zero() {
+    {
         let us = duration.as_micros().clamp(1, u32::MAX as u128) as u32;
         unsafe { ffi::sqlite_wasm_sleep(us) };
     }
