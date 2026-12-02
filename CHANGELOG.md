@@ -1,6 +1,16 @@
 # `sqlite-wasm-rs` Change Log
 --------------------------------------------------------------------------------
 
+## Unreleased
+
+### Changed
+
+* Concurrent memvfs installations with `threadsafe` serialize registration and keep rejected callback destruction outside the registration lock.
+
+* `memvfs_util` accepts shared memory with `threadsafe` and `atomics` while SQLite uses its mutexes.
+
+--------------------------------------------------------------------------------
+
 ## [0.7.0](https://github.com/Spxg/sqlite-wasm-rs/compare/0.6.3...0.7.0)
 
 ### Breaking changes

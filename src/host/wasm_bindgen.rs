@@ -1,10 +1,83 @@
-//! `wasm-bindgen` implementation of the host services.
+//! `wasm-bindgen` implementation of the host services, and safe memvfs access.
 
+use core::fmt;
 use core::time::Duration;
-use js_sys::{Array, Atomics, Date, Function, Int32Array, Math, Reflect, WebAssembly};
+use js_sys::{Array, ArrayBuffer, Atomics, Date, Function, Int32Array, Math, Reflect, WebAssembly};
+use rsqlite_vfs::memvfs::{MemVfsError, MemVfsUtil};
 use wasm_bindgen::prelude::wasm_bindgen;
 use wasm_bindgen::{JsCast, JsValue};
 
+/// Errors from [`memvfs_util`].
+#[derive(Debug)]
+pub enum MemVfsUtilError {
+    /// The module's memory is shared, and SQLite here has no mutexes that serialize threads.
+    SharedMemory,
+    /// memvfs is not installed, or another VFS is registered under its name.
+    MemVfs(MemVfsError),
+}
+
+impl fmt::Display for MemVfsUtilError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::SharedMemory => {
+                f.write_str("module memory is shared between threads without SQLite mutexes")
+            }
+            Self::MemVfs(error) => error.fmt(f),
+        }
+    }
+}
+
+impl core::error::Error for MemVfsUtilError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::SharedMemory => None,
+            Self::MemVfs(error) => Some(error),
+        }
+    }
+}
+
+/// Returns a handle to the installed memvfs without `unsafe`.
+///
+/// Refuses when the module's memory is a `SharedArrayBuffer`, the only case in
+/// which another thread can reach this module's SQLite, unless `threadsafe` with
+/// `cfg(target_feature = "atomics")` provides SQLite mutexes that SQLite still uses.
+///
+/// # Errors
+///
+/// Returns [`MemVfsUtilError::SharedMemory`] for a shared memory without those
+/// mutexes, and [`MemVfsUtilError::MemVfs`] when memvfs is not installed.
+pub fn memvfs_util() -> Result<MemVfsUtil, MemVfsUtilError> {
+    if memory_is_shared() && !sqlite_mutexes_serialize_threads() {
+        return Err(MemVfsUtilError::SharedMemory);
+    }
+    // SAFETY: Unshared memory keeps this module and its SQLite on this one thread,
+    // and shared memory passes only with SQLite mutexes that exclude across threads.
+    unsafe { MemVfsUtil::get() }.map_err(MemVfsUtilError::MemVfs)
+}
+
+/// `threadsafe` builds SQLite with `SQLITE_THREADSAFE=1`, so only `SQLITE_CONFIG_SINGLETHREAD`
+/// can still turn its mutexes off.
+#[cfg(all(feature = "threadsafe", target_feature = "atomics"))]
+fn sqlite_mutexes_serialize_threads() -> bool {
+    use rsqlite_vfs::ffi::{
+        sqlite3_mutex_alloc, SQLITE_MUTEX_STATIC_APP1, SQLITE_MUTEX_STATIC_APP2,
+    };
+    // SAFETY: static allocation runs only `sqlite3MutexInit`, the first step of
+    // `sqlite3_initialize`, which SQLite documents as threadsafe.
+    let (first, second) = unsafe {
+        (
+            sqlite3_mutex_alloc(SQLITE_MUTEX_STATIC_APP1),
+            sqlite3_mutex_alloc(SQLITE_MUTEX_STATIC_APP2),
+        )
+    };
+    // The no-op mutexes of `SQLITE_CONFIG_SINGLETHREAD` share one dummy pointer.
+    !first.is_null() && !second.is_null() && first != second
+}
+
+#[cfg(not(all(feature = "threadsafe", target_feature = "atomics")))]
+fn sqlite_mutexes_serialize_threads() -> bool {
+    false
+}
 /// Sleeps synchronously using JavaScript `Atomics.wait` on a private shared buffer.
 ///
 /// Falls back to a no-op if a shared buffer cannot be obtained or the current
@@ -37,6 +110,23 @@ pub(super) fn sleep(duration: Duration) {
     };
 
     let _ = wait();
+}
+
+/// Reports whether this thread may wait on the module's memory, for the mutexes of the `threadsafe` feature.
+#[cfg(all(feature = "threadsafe", target_feature = "atomics"))]
+pub(crate) fn can_block() -> bool {
+    // `Atomics.wait` throws on unshared memory and where the thread may not block, and a zero timeout returns at once.
+    let memory = wasm_bindgen::memory().unchecked_into::<WebAssembly::Memory>();
+    let words = Int32Array::new(&memory.buffer());
+    Atomics::wait_with_timeout(&words, 0, 0, 0.0).is_ok()
+}
+
+/// Reports whether the module's memory is shared.
+pub(crate) fn memory_is_shared() -> bool {
+    let memory = wasm_bindgen::memory().unchecked_into::<WebAssembly::Memory>();
+    // A `SharedArrayBuffer` is no `ArrayBuffer` instance. Testing for `ArrayBuffer` needs no
+    // `SharedArrayBuffer` global, which browsers omit without cross-origin isolation.
+    !memory.buffer().is_instance_of::<ArrayBuffer>()
 }
 
 /// Returns UTC Unix milliseconds from JavaScript's clock.
