@@ -591,6 +591,9 @@ pub type sqlite3_uint64 = sqlite_uint64;
 extern "C" {
     pub fn sqlite3_close(arg1: *mut sqlite3) -> ::core::ffi::c_int;
 }
+extern "C" {
+    pub fn sqlite3_close_v2(arg1: *mut sqlite3) -> ::core::ffi::c_int;
+}
 pub type sqlite3_callback = ::core::option::Option<
     unsafe extern "C" fn(
         arg1: *mut ::core::ffi::c_void,
@@ -1186,6 +1189,15 @@ extern "C" {
     ) -> ::core::ffi::c_int;
 }
 extern "C" {
+    pub fn sqlite3_prepare(
+        db: *mut sqlite3,
+        zSql: *const ::core::ffi::c_char,
+        nByte: ::core::ffi::c_int,
+        ppStmt: *mut *mut sqlite3_stmt,
+        pzTail: *mut *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
+}
+extern "C" {
     pub fn sqlite3_prepare_v2(
         db: *mut sqlite3,
         zSql: *const ::core::ffi::c_char,
@@ -1451,6 +1463,30 @@ extern "C" {
     pub fn sqlite3_reset(pStmt: *mut sqlite3_stmt) -> ::core::ffi::c_int;
 }
 extern "C" {
+    pub fn sqlite3_create_function(
+        db: *mut sqlite3,
+        zFunctionName: *const ::core::ffi::c_char,
+        nArg: ::core::ffi::c_int,
+        eTextRep: ::core::ffi::c_int,
+        pApp: *mut ::core::ffi::c_void,
+        xFunc: ::core::option::Option<
+            unsafe extern "C" fn(
+                arg1: *mut sqlite3_context,
+                arg2: ::core::ffi::c_int,
+                arg3: *mut *mut sqlite3_value,
+            ),
+        >,
+        xStep: ::core::option::Option<
+            unsafe extern "C" fn(
+                arg1: *mut sqlite3_context,
+                arg2: ::core::ffi::c_int,
+                arg3: *mut *mut sqlite3_value,
+            ),
+        >,
+        xFinal: ::core::option::Option<unsafe extern "C" fn(arg1: *mut sqlite3_context)>,
+    ) -> ::core::ffi::c_int;
+}
+extern "C" {
     pub fn sqlite3_create_function_v2(
         db: *mut sqlite3,
         zFunctionName: *const ::core::ffi::c_char,
@@ -1696,6 +1732,23 @@ extern "C" {
 }
 extern "C" {
     pub fn sqlite3_result_subtype(arg1: *mut sqlite3_context, arg2: ::core::ffi::c_uint);
+}
+extern "C" {
+    pub fn sqlite3_create_collation(
+        arg1: *mut sqlite3,
+        zName: *const ::core::ffi::c_char,
+        eTextRep: ::core::ffi::c_int,
+        pArg: *mut ::core::ffi::c_void,
+        xCompare: ::core::option::Option<
+            unsafe extern "C" fn(
+                arg1: *mut ::core::ffi::c_void,
+                arg2: ::core::ffi::c_int,
+                arg3: *const ::core::ffi::c_void,
+                arg4: ::core::ffi::c_int,
+                arg5: *const ::core::ffi::c_void,
+            ) -> ::core::ffi::c_int,
+        >,
+    ) -> ::core::ffi::c_int;
 }
 extern "C" {
     pub fn sqlite3_create_collation_v2(
@@ -2068,6 +2121,14 @@ pub struct sqlite3_index_orderby {
 pub struct sqlite3_index_constraint_usage {
     pub argvIndex: ::core::ffi::c_int,
     pub omit: ::core::ffi::c_uchar,
+}
+extern "C" {
+    pub fn sqlite3_create_module(
+        db: *mut sqlite3,
+        zName: *const ::core::ffi::c_char,
+        p: *const sqlite3_module,
+        pClientData: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int;
 }
 extern "C" {
     pub fn sqlite3_create_module_v2(

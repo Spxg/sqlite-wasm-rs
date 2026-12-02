@@ -1,31 +1,37 @@
 use std::path::{Path, PathBuf};
 
-// SQLite compile flags tuned for WASM: no threads/dlopen, keep common extensions.
+// SQLite compile flags tuned for wasm32-unknown-unknown.
 const FULL_FEATURED: &[&str] = &[
+    // No Unix/Windows OS layer on wasm32-unknown-unknown; uses `sqlite3_os_init`.
     "-DSQLITE_OS_OTHER",
+    // Allow URI filenames (e.g. `?mode=ro&vfs=...`).
     "-DSQLITE_USE_URI",
+    // Keep temporary tables and indices in memory by default.
     "-DSQLITE_TEMP_STORE=2",
-    "-DSQLITE_DEFAULT_CACHE_SIZE=-16384",
-    "-DSQLITE_DEFAULT_PAGE_SIZE=8192",
+    // Drop deprecated C APIs (such as `sqlite3_profile` and `sqlite3_trace`).
     "-DSQLITE_OMIT_DEPRECATED",
-    // No dlopen on wasm32-unknown-unknown.
+    // No `dlopen` on wasm32-unknown-unknown; C stubs live in `shim/sqlite3_stub.c`.
     "-DSQLITE_OMIT_LOAD_EXTENSION",
-    // Shared cache is unused.
+    // Shared-cache mode is discouraged by SQLite and unnecessary in single-threaded Wasm.
     "-DSQLITE_OMIT_SHARED_CACHE",
-    "-DSQLITE_ENABLE_UNLOCK_NOTIFY",
+    // Guard public C APIs against invalid or null pointers.
     "-DSQLITE_ENABLE_API_ARMOR",
-    "-DSQLITE_ENABLE_BYTECODE_VTAB",
-    "-DSQLITE_ENABLE_DBPAGE_VTAB",
-    "-DSQLITE_ENABLE_DBSTAT_VTAB",
-    "-DSQLITE_ENABLE_FTS5",
-    "-DSQLITE_ENABLE_MATH_FUNCTIONS",
-    "-DSQLITE_ENABLE_OFFSET_SQL_FUNC",
-    "-DSQLITE_ENABLE_PREUPDATE_HOOK",
-    "-DSQLITE_ENABLE_RTREE",
-    "-DSQLITE_ENABLE_SESSION",
-    "-DSQLITE_ENABLE_STMTVTAB",
-    "-DSQLITE_ENABLE_UNKNOWN_SQL_FUNCTION",
+    // Column origin metadata (`sqlite3_column_database_name`, etc.), used by rusqlite/diesel.
     "-DSQLITE_ENABLE_COLUMN_METADATA",
+    // Expose the `dbstat` virtual table (matches `libsqlite3-sys` bundled builds).
+    "-DSQLITE_ENABLE_DBSTAT_VTAB",
+    // Full-text search (FTS5).
+    "-DSQLITE_ENABLE_FTS5",
+    // Built-in SQL math functions (`pow`, `sqrt`, etc.).
+    "-DSQLITE_ENABLE_MATH_FUNCTIONS",
+    // Pre-update hooks (also required by `SQLITE_ENABLE_SESSION`).
+    "-DSQLITE_ENABLE_PREUPDATE_HOOK",
+    // R*Tree spatial index extension.
+    "-DSQLITE_ENABLE_RTREE",
+    // Session / changeset extension.
+    "-DSQLITE_ENABLE_SESSION",
+    // Kept for `libsqlite3-sys`/`rusqlite`'s `unlock_notify` symbol (`sqlite3_unlock_notify`).
+    "-DSQLITE_ENABLE_UNLOCK_NOTIFY",
 ];
 
 #[cfg(all(feature = "sqlite3mc", feature = "sqlcipher"))]
@@ -249,12 +255,7 @@ fn bindgen(backend: &Backend, header: &Path, output: &Path) {
         .blocklist_function("sqlite3_profile")
         .blocklist_function("sqlite3_trace")
         // Exclude UTF-16 entrypoints to keep the WASM surface minimal.
-        .blocklist_function(".*16.*")
-        .blocklist_function("sqlite3_close_v2")
-        .blocklist_function("sqlite3_create_collation")
-        .blocklist_function("sqlite3_create_function")
-        .blocklist_function("sqlite3_create_module")
-        .blocklist_function("sqlite3_prepare");
+        .blocklist_function(".*16.*");
 
     bindings = bindings.clang_args(backend.sqlite_flags());
 
