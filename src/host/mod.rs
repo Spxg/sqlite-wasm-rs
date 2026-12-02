@@ -21,11 +21,9 @@ pub(crate) fn sleep(duration: Duration) {
     wasm_bindgen::sleep(duration);
 
     #[cfg(not(feature = "wasm-bindgen"))]
-    {
-        let us = duration.as_micros().min(u32::MAX as u128) as u32;
-        if us != 0 {
-            unsafe { ffi::sqlite_wasm_sleep(us) };
-        }
+    if !duration.is_zero() {
+        let us = duration.as_micros().clamp(1, u32::MAX as u128) as u32;
+        unsafe { ffi::sqlite_wasm_sleep(us) };
     }
 }
 

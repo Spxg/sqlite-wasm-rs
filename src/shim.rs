@@ -41,6 +41,9 @@ pub unsafe extern "C" fn rust_sqlite_wasm_getentropy(buf: *mut u8, buf_len: c_si
     if buf_len == 0 {
         return 0;
     }
+    if buf.is_null() || buf_len > isize::MAX as usize {
+        return -1;
+    }
 
     // C output buffers need not be initialized, but a Rust byte slice must be.
     ptr::write_bytes(buf, 0, buf_len);
@@ -74,6 +77,43 @@ pub unsafe extern "C" fn rust_sqlite_wasm_abort() {
     core::unreachable!();
 }
 
+fn unix_to_tm(unix_s: i64, offset_s: i32) -> Option<tm> {
+    let local_s = unix_s.checked_add(i64::from(offset_s))?;
+    let days = local_s.div_euclid(86_400);
+    let secs = local_s.rem_euclid(86_400) as i32;
+    // Howard Hinnant's civil-from-days algorithm (proleptic Gregorian calendar).
+    let z = days.checked_add(719_468)?;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as i32;
+    let month = (if mp < 10 { mp + 3 } else { mp - 9 }) as i32;
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    let tm_year = year
+        .checked_sub(1900)
+        .and_then(|y| c_int::try_from(y).ok())?;
+    const MONTH_DAYS: [i32; 12] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let yearday = MONTH_DAYS[(month - 1) as usize] + (day - 1) + i32::from(month > 2 && leap);
+    let weekday = (days + 4).rem_euclid(7) as i32;
+
+    Some(tm {
+        tm_sec: secs % 60,
+        tm_min: (secs % 3600) / 60,
+        tm_hour: secs / 3600,
+        tm_mday: day,
+        tm_mon: month - 1,
+        tm_year,
+        tm_wday: weekday,
+        tm_yday: yearday,
+        tm_isdst: -1,
+        tm_gmtoff: offset_s as c_long,
+        tm_zone: ptr::null_mut(),
+    })
+}
+
 /// Converts host calendar fields to the C ABI. A failed conversion returns null.
 ///
 /// The result uses static storage, overwritten by the next successful call.
@@ -98,51 +138,16 @@ pub unsafe extern "C" fn rust_sqlite_wasm_localtime(t: *const c_time_t) -> *mut 
         tm_gmtoff: 0,
         tm_zone: ptr::null_mut(),
     };
+    if t.is_null() {
+        return ptr::null_mut();
+    }
     let Some(offset_s) = host::tz_offset(*t) else {
         return ptr::null_mut();
     };
-    let Some(local_s) = (*t).checked_add(i64::from(offset_s)) else {
+    let Some(local) = unix_to_tm(*t, offset_s) else {
         return ptr::null_mut();
     };
-    let days = local_s.div_euclid(86_400);
-    let secs = local_s.rem_euclid(86_400) as i32;
-    // Howard Hinnant's civil-from-days algorithm (proleptic Gregorian calendar).
-    let Some(z) = days.checked_add(719_468) else {
-        return ptr::null_mut();
-    };
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = (doy - (153 * mp + 2) / 5 + 1) as i32;
-    let month = (if mp < 10 { mp + 3 } else { mp - 9 }) as i32;
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    let Ok(tm_year) = year
-        .checked_sub(1900)
-        .and_then(|y| c_int::try_from(y).ok())
-        .ok_or(())
-    else {
-        return ptr::null_mut();
-    };
-    const MONTH_DAYS: [i32; 12] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
-    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-    let yearday = MONTH_DAYS[(month - 1) as usize] + (day - 1) + i32::from(month > 2 && leap);
-    let weekday = (days + 4).rem_euclid(7) as i32;
-
-    ptr::addr_of_mut!(TM).write(tm {
-        tm_sec: secs % 60,
-        tm_min: (secs % 3600) / 60,
-        tm_hour: secs / 3600,
-        tm_mday: day,
-        tm_mon: month - 1,
-        tm_year,
-        tm_wday: weekday,
-        tm_yday: yearday,
-        tm_isdst: -1,
-        tm_gmtoff: offset_s as c_long,
-        tm_zone: ptr::null_mut(),
-    });
+    ptr::addr_of_mut!(TM).write(local);
     ptr::addr_of_mut!(TM)
 }
 
@@ -442,5 +447,46 @@ mod tests {
         assert_eq!(tm.tm_sec, 12);
         assert_eq!(tm.tm_wday, 4);
         assert_eq!(tm.tm_yday, 346);
+        assert!(unsafe { rust_sqlite_wasm_localtime(ptr::null()) }.is_null());
+        assert_eq!(
+            unsafe { rust_sqlite_wasm_getentropy(ptr::null_mut(), 1) },
+            -1
+        );
+        assert_eq!(
+            unsafe {
+                rust_sqlite_wasm_getentropy(
+                    ptr::NonNull::dangling().as_ptr(),
+                    isize::MAX as usize + 1,
+                )
+            },
+            -1
+        );
+    }
+
+    #[wasm_bindgen_test]
+    fn test_unix_to_tm_edges() {
+        // (unix_s, offset_s, year, mon(1..12), day, hour, min, sec, wday(0=Sun), yday)
+        let cases = [
+            (0, 0, 1970, 1, 1, 0, 0, 0, 4, 0),
+            (-1, 0, 1969, 12, 31, 23, 59, 59, 3, 364),
+            (0, -18_000, 1969, 12, 31, 19, 0, 0, 3, 364),
+            (86_399, 3_600, 1970, 1, 2, 0, 59, 59, 5, 1),
+            (951_782_400, 0, 2000, 2, 29, 0, 0, 0, 2, 59),
+            (1_709_164_800, 0, 2024, 2, 29, 0, 0, 0, 4, 59),
+            (4_107_542_400, 0, 2100, 3, 1, 0, 0, 0, 1, 59),
+        ];
+        for (unix_s, offset_s, y, m, d, h, min, s, wday, yday) in cases {
+            let tm = unix_to_tm(unix_s, offset_s).unwrap();
+            assert_eq!(tm.tm_year, y - 1900);
+            assert_eq!(tm.tm_mon, m - 1);
+            assert_eq!(tm.tm_mday, d);
+            assert_eq!(tm.tm_hour, h);
+            assert_eq!(tm.tm_min, min);
+            assert_eq!(tm.tm_sec, s);
+            assert_eq!(tm.tm_wday, wday);
+            assert_eq!(tm.tm_yday, yday);
+            assert_eq!(tm.tm_gmtoff, offset_s as c_long);
+        }
+        assert!(unix_to_tm(i64::MAX, 1).is_none());
     }
 }

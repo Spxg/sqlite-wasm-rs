@@ -86,5 +86,6 @@ pub(super) fn tz_offset(unix_s: i64) -> Option<i32> {
     if !date.get_time().is_finite() {
         return None;
     }
-    Some(-(date.get_timezone_offset() * 60.0) as i32)
+    let offset = date.get_timezone_offset();
+    offset.is_finite().then_some(-(offset * 60.0) as i32)
 }
