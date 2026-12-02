@@ -11,7 +11,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-sqlite-wasm-rs = { path = "../..", default-features = false }
+sqlite-wasm-rs = { path = "../..", default-features = false, features = ["bindings"] }
 
 [features]
 sqlite3mc = ["sqlite-wasm-rs/sqlite3mc"]

@@ -9,6 +9,7 @@ extern crate alloc;
 
 mod host;
 mod shim;
+#[cfg(feature = "bindings")]
 #[rustfmt::skip]
 #[allow(clippy::type_complexity)]
 mod bindings;
@@ -18,6 +19,7 @@ mod bindings;
 pub use rsqlite_vfs as vfs;
 
 /// Raw C-style bindings to the underlying `libsqlite3` library.
+#[cfg(feature = "bindings")]
 pub use bindings::*;
 
 pub use host::WasmOsCallback;

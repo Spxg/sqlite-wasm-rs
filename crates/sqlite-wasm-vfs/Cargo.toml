@@ -42,7 +42,7 @@ web-sys = { version = "0.3.105", default-features = false, optional = true, feat
 
 [dev-dependencies]
 wasm-bindgen-test = "0.3.78"
-sqlite-wasm-rs = { version = "0.6", default-features = false, features = ["wasm-bindgen"] }
+sqlite-wasm-rs = { version = "0.6", default-features = false, features = ["bindings", "wasm-bindgen"] }
 
 [[test]]
 name = "sahpool"

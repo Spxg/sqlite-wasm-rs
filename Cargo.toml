@@ -19,6 +19,12 @@ wasm-bindgen = { version = "0.2.128", default-features = false, optional = true 
 js-sys = { version = "0.3.105", default-features = false, optional = true }
 
 [features]
+default = ["bindings"]
+# Raw C-style Rust bindings to libsqlite3. Disable with `default-features = false`
+# when linking SQLite through another FFI crate such as `libsqlite3-sys`.
+bindings = []
+# Generate bindings at build time instead of using the prebuilt files.
+bindgen = ["bindings", "dep:bindgen"]
 # Optional JavaScript host adapter. Otherwise supply link-time host hooks.
 wasm-bindgen = ["dep:wasm-bindgen", "dep:js-sys"]
 # SQLite3MultipleCiphers
@@ -41,15 +47,15 @@ wasm-bindgen-test = "0.3.78"
 
 [[test]]
 name = "sqlite3"
-required-features = ["wasm-bindgen"]
+required-features = ["bindings", "wasm-bindgen"]
 
 [[test]]
 name = "sqlite3mc"
-required-features = ["wasm-bindgen", "sqlite3mc"]
+required-features = ["bindings", "wasm-bindgen", "sqlite3mc"]
 
 [[test]]
 name = "sqlcipher"
-required-features = ["wasm-bindgen", "sqlcipher"]
+required-features = ["bindings", "wasm-bindgen", "sqlcipher"]
 
 [package.metadata.docs.rs]
 targets = ["wasm32-unknown-unknown"]

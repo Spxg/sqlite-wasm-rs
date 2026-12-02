@@ -246,8 +246,8 @@ pub unsafe extern "C" fn rust_sqlite_wasm_calloc(num: c_size_t, size: c_size_t) 
 #[no_mangle]
 pub unsafe extern "C" fn sqlite3_os_init() -> core::ffi::c_int {
     match rsqlite_vfs::memvfs::install(WasmOsCallback, true) {
-        Ok(_) => crate::bindings::SQLITE_OK,
-        Err(_) => crate::bindings::SQLITE_ERROR,
+        Ok(_) => rsqlite_vfs::ffi::SQLITE_OK,
+        Err(_) => rsqlite_vfs::ffi::SQLITE_ERROR,
     }
 }
 
@@ -259,12 +259,12 @@ pub unsafe extern "C" fn sqlite3_os_init() -> core::ffi::c_int {
 #[no_mangle]
 pub unsafe extern "C" fn sqlite3_os_end() -> core::ffi::c_int {
     match rsqlite_vfs::memvfs::uninstall() {
-        Ok(()) => crate::bindings::SQLITE_OK,
-        Err(_) => crate::bindings::SQLITE_ERROR,
+        Ok(()) => rsqlite_vfs::ffi::SQLITE_OK,
+        Err(_) => rsqlite_vfs::ffi::SQLITE_ERROR,
     }
 }
 
-#[cfg(all(test, feature = "wasm-bindgen"))]
+#[cfg(all(test, feature = "bindings", feature = "wasm-bindgen"))]
 mod tests {
     use super::*;
     use crate::{
