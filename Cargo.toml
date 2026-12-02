@@ -57,6 +57,10 @@ required-features = ["bindings", "wasm-bindgen", "sqlite3mc"]
 name = "sqlcipher"
 required-features = ["bindings", "wasm-bindgen", "sqlcipher"]
 
+[[test]]
+name = "memvfs_util"
+required-features = ["bindings", "wasm-bindgen"]
+
 [package.metadata.docs.rs]
 targets = ["wasm32-unknown-unknown"]
 
