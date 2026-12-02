@@ -193,6 +193,32 @@ jobs:
       working-directory: crates/sqlite-wasm-vfs
       run: wasm-pack test --chrome --headless --features sahpool
 
+  test_e2e:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Install wasm-pack
+      run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+    - name: Install limo
+      run: |
+        curl -fsSL https://github.com/Spxg/limo/releases/latest/download/limo-installer.sh | sh
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+    - name: Run browser E2E tests
+      working-directory: tests/e2e
+      run: |
+        wasm-pack build --target web --dev
+        node run.mjs
+    - name: Run browser E2E encryption tests (sqlite3mc)
+      working-directory: tests/e2e
+      run: |
+        wasm-pack build --target web --dev --features sqlite3mc
+        node run.mjs cipher-persist
+    - name: Run browser E2E encryption tests (sqlcipher)
+      working-directory: tests/e2e
+      run: |
+        wasm-pack build --target web --dev --features sqlcipher
+        node run.mjs cipher-persist
+
   test_vfs_native:
     runs-on: ubuntu-latest
     steps:

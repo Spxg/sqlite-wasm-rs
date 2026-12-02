@@ -70,6 +70,7 @@ members = [
   "extensions/sqlite-vec",
   "examples/nodejs",
   "examples/use-prebuild-lib",
+  "tests/e2e",
 ]
 
 [workspace.package]

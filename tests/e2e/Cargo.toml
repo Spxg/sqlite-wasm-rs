@@ -1,0 +1,18 @@
+[package]
+name = "sqlite-wasm-e2e"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+sqlite3mc = ["sqlite-wasm-rs/sqlite3mc"]
+sqlcipher = ["sqlite-wasm-rs/sqlcipher"]
+
+[dependencies]
+sqlite-wasm-rs = { path = "../..", features = ["wasm-bindgen"] }
+sqlite-wasm-vfs = { path = "../../crates/sqlite-wasm-vfs", features = ["sahpool"] }
+wasm-bindgen = { version = "0.2.128", default-features = false }
+wasm-bindgen-futures = "0.4.78"
