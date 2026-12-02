@@ -1,4 +1,4 @@
-//! Generated SQLite bindings and handwritten Rust compatibility helpers.
+//! Generated SQLite bindings and SQLite destructor sentinels.
 
 #[cfg(all(not(feature = "bindgen"), feature = "sqlite3mc"))]
 mod sqlite3mc_bindgen;
@@ -23,10 +23,7 @@ mod bindgen {
     pub use super::sqlite3_bindgen::*;
 }
 
-mod error;
-
 pub use bindgen::*;
-pub use error::*;
 
 use core::mem;
 
@@ -47,18 +44,4 @@ pub fn SQLITE_TRANSIENT() -> sqlite3_destructor_type {
     Some(unsafe {
         mem::transmute::<isize, unsafe extern "C" fn(*mut core::ffi::c_void)>(-1_isize)
     })
-}
-
-impl Default for sqlite3_vtab {
-    fn default() -> Self {
-        // SAFETY: All fields are integers or raw pointers, valid when zeroed.
-        unsafe { mem::zeroed() }
-    }
-}
-
-impl Default for sqlite3_vtab_cursor {
-    fn default() -> Self {
-        // SAFETY: The only field is a raw pointer, valid when zeroed.
-        unsafe { mem::zeroed() }
-    }
 }

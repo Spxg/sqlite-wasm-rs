@@ -231,3 +231,21 @@ fn test_sleep() {
     // SAFETY: `sqlite3_sleep` takes no pointers and has no preconditions.
     assert_eq!(unsafe { sqlite3_sleep(1) }, 1);
 }
+
+#[wasm_bindgen_test]
+fn test_load_extension_stubs() {
+    let db = Db::open();
+    let mut err_msg = ptr::NonNull::dangling().as_ptr();
+    unsafe {
+        assert_eq!(sqlite3_enable_load_extension(db.0, 1), SQLITE_ERROR);
+        assert_eq!(
+            sqlite3_load_extension(db.0, c"ext".as_ptr(), ptr::null(), &mut err_msg),
+            SQLITE_ERROR
+        );
+        assert!(err_msg.is_null());
+        assert_eq!(
+            sqlite3_load_extension(db.0, c"ext".as_ptr(), ptr::null(), ptr::null_mut()),
+            SQLITE_ERROR
+        );
+    }
+}

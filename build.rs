@@ -245,29 +245,6 @@ fn bindgen(backend: &Backend, header: &Path, output: &Path) {
     ) -> ::core::ffi::c_int;
 }"#,
         )
-        // Block functions related to dynamic library loading, which is not available.
-        .blocklist_function("sqlite3_load_extension")
-        .raw_line(
-            r#"pub unsafe fn sqlite3_load_extension(
-    _db: *mut sqlite3,
-    _zFile: *const ::core::ffi::c_char,
-    _zProc: *const ::core::ffi::c_char,
-    _pzErrMsg: *mut *mut ::core::ffi::c_char,
-) -> ::core::ffi::c_int {
-    // SQLITE_ERROR
-    1
-}"#,
-        )
-        .blocklist_function("sqlite3_enable_load_extension")
-        .raw_line(
-            r#"pub unsafe fn sqlite3_enable_load_extension(
-    _db: *mut sqlite3,
-    _onoff: ::core::ffi::c_int,
-) -> ::core::ffi::c_int {
-    // SQLITE_ERROR
-    1
-}"#,
-        )
         // Match SQLITE_OMIT_DEPRECATED.
         .blocklist_function("sqlite3_profile")
         .blocklist_function("sqlite3_trace")
@@ -365,6 +342,7 @@ fn compile(backend: &Backend, source: &Path, source_dir: &Path) {
 
     let mut cc = shim_build();
     cc.file("shim/printf/printf.c")
+        .file("shim/sqlite3_stub.c")
         .file(source)
         .files(C_SOURCE.map(|s| format!("shim/musl/{s}")))
         .include(source_dir)

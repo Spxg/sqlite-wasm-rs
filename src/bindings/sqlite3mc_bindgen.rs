@@ -22,22 +22,6 @@ extern "C" {
         >,
     ) -> ::core::ffi::c_int;
 }
-pub unsafe fn sqlite3_load_extension(
-    _db: *mut sqlite3,
-    _zFile: *const ::core::ffi::c_char,
-    _zProc: *const ::core::ffi::c_char,
-    _pzErrMsg: *mut *mut ::core::ffi::c_char,
-) -> ::core::ffi::c_int {
-    // SQLITE_ERROR
-    1
-}
-pub unsafe fn sqlite3_enable_load_extension(
-    _db: *mut sqlite3,
-    _onoff: ::core::ffi::c_int,
-) -> ::core::ffi::c_int {
-    // SQLITE_ERROR
-    1
-}
 
 pub const SQLITE3MC_VERSION_MAJOR: i32 = 2;
 pub const SQLITE3MC_VERSION_MINOR: i32 = 6;
@@ -1898,6 +1882,20 @@ extern "C" {
         pNotNull: *mut ::core::ffi::c_int,
         pPrimaryKey: *mut ::core::ffi::c_int,
         pAutoinc: *mut ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
+}
+extern "C" {
+    pub fn sqlite3_load_extension(
+        db: *mut sqlite3,
+        zFile: *const ::core::ffi::c_char,
+        zProc: *const ::core::ffi::c_char,
+        pzErrMsg: *mut *mut ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
+}
+extern "C" {
+    pub fn sqlite3_enable_load_extension(
+        db: *mut sqlite3,
+        onoff: ::core::ffi::c_int,
     ) -> ::core::ffi::c_int;
 }
 extern "C" {
