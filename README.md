@@ -70,7 +70,14 @@ For shared-memory builds, set `CFLAGS_wasm32_unknown_unknown="-matomics -mbulk-m
 
 ## Use without wasm-bindgen
 
-No features are enabled by default, provide your own host functions. See [JS Host](./examples/host-js) or [C Host](./examples/host-c) example.
+Without the `wasm-bindgen` feature, supply these four C ABI hooks at link time (or as Wasm imports from module `"env"`; fallible hooks return `0` on success and non-zero on failure):
+
+- `void sqlite_wasm_sleep(uint32_t us)` — sleep for up to `us` microseconds.
+- `int32_t sqlite_wasm_now_ms(int64_t *out)` — write UTC Unix milliseconds to `*out`.
+- `int32_t sqlite_wasm_random(uint8_t *buf, size_t len)` — fill `buf[..len]` with cryptographically secure random bytes.
+- `int32_t sqlite_wasm_tz_offset(int64_t unix_s, int32_t *out_s)` — write the local UTC offset in seconds at `unix_s` to `*out_s`.
+
+See [JS Host](./examples/host-js) or [C Host](./examples/host-c) example.
 
 ## Use custom SQLite sources and flags
 

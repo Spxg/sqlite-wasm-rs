@@ -44,9 +44,10 @@ pub unsafe extern "C" fn rust_sqlite_wasm_getentropy(buf: *mut u8, buf_len: c_si
 
     // C output buffers need not be initialized, but a Rust byte slice must be.
     ptr::write_bytes(buf, 0, buf_len);
-    match host::fill_entropy(core::slice::from_raw_parts_mut(buf, buf_len)) {
-        Ok(()) => 0,
-        Err(_) => -1,
+    if host::fill_entropy(core::slice::from_raw_parts_mut(buf, buf_len)) {
+        0
+    } else {
+        -1
     }
 }
 
@@ -97,34 +98,49 @@ pub unsafe extern "C" fn rust_sqlite_wasm_localtime(t: *const c_time_t) -> *mut 
         tm_gmtoff: 0,
         tm_zone: ptr::null_mut(),
     };
-    let Ok(local) = host::localtime(*t) else {
+    let Some(offset_s) = host::tz_offset(*t) else {
         return ptr::null_mut();
     };
-    let Some(year) = local.year.checked_sub(1900) else {
+    let Some(local_s) = (*t).checked_add(i64::from(offset_s)) else {
         return ptr::null_mut();
     };
-    if !(1..=12).contains(&local.month)
-        || !(1..=31).contains(&local.day)
-        || !(0..=23).contains(&local.hour)
-        || !(0..=59).contains(&local.minute)
-        || !(0..=60).contains(&local.second)
-        || !(0..=6).contains(&local.weekday)
-        || !(0..=365).contains(&local.yearday)
-        || !(-1..=1).contains(&local.is_dst)
-    {
+    let days = local_s.div_euclid(86_400);
+    let secs = local_s.rem_euclid(86_400) as i32;
+    // Howard Hinnant's civil-from-days algorithm (proleptic Gregorian calendar).
+    let Some(z) = days.checked_add(719_468) else {
         return ptr::null_mut();
-    }
+    };
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as i32;
+    let month = (if mp < 10 { mp + 3 } else { mp - 9 }) as i32;
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    let Ok(tm_year) = year
+        .checked_sub(1900)
+        .and_then(|y| c_int::try_from(y).ok())
+        .ok_or(())
+    else {
+        return ptr::null_mut();
+    };
+    const MONTH_DAYS: [i32; 12] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let yearday = MONTH_DAYS[(month - 1) as usize] + (day - 1) + i32::from(month > 2 && leap);
+    let weekday = (days + 4).rem_euclid(7) as i32;
+
     ptr::addr_of_mut!(TM).write(tm {
-        tm_sec: local.second,
-        tm_min: local.minute,
-        tm_hour: local.hour,
-        tm_mday: local.day,
-        tm_mon: local.month - 1,
-        tm_year: year,
-        tm_wday: local.weekday,
-        tm_yday: local.yearday,
-        tm_isdst: local.is_dst,
-        tm_gmtoff: local.utc_offset_seconds,
+        tm_sec: secs % 60,
+        tm_min: (secs % 3600) / 60,
+        tm_hour: secs / 3600,
+        tm_mday: day,
+        tm_mon: month - 1,
+        tm_year,
+        tm_wday: weekday,
+        tm_yday: yearday,
+        tm_isdst: -1,
+        tm_gmtoff: offset_s as c_long,
         tm_zone: ptr::null_mut(),
     });
     ptr::addr_of_mut!(TM)
@@ -349,7 +365,7 @@ mod tests {
 
         // Must succeed using crypto itself, not the VFS's Math.random fallback.
         let mut large = alloc::vec![0; 65_537];
-        host::fill_entropy(&mut large).unwrap();
+        assert!(host::fill_entropy(&mut large));
     }
 
     #[wasm_bindgen_test]

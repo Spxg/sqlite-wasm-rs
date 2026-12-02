@@ -38,14 +38,11 @@ __attribute__((import_module("wasi_snapshot_preview1"), import_name("poll_oneoff
 extern uint16_t wasi_poll_oneoff(const clock_subscription *in, poll_event *out,
                                 size_t count, size_t *events);
 
-void rust_sqlite_wasm_host_sleep(uint64_t seconds, uint32_t nanoseconds) {
-    /* Return early if the duration cannot be represented by a WASI timestamp. */
-    if (seconds > (UINT64_MAX - nanoseconds) / 1000000000ULL) return;
-    uint64_t timeout = seconds * 1000000000ULL + nanoseconds;
-    if (timeout == 0) return;
+void sqlite_wasm_sleep(uint32_t us) {
+    if (us == 0) return;
     clock_subscription subscription = {
         .type = WASI_EVENT_CLOCK,
-        .clock = { .id = WASI_CLOCK_MONOTONIC, .timeout = timeout }
+        .clock = { .id = WASI_CLOCK_MONOTONIC, .timeout = (uint64_t)us * 1000ULL }
     };
     poll_event event;
     size_t events;
@@ -53,30 +50,23 @@ void rust_sqlite_wasm_host_sleep(uint64_t seconds, uint32_t nanoseconds) {
     (void)wasi_poll_oneoff(&subscription, &event, 1, &events);
 }
 
-size_t rust_sqlite_wasm_host_random(uint8_t *buf, size_t len) {
-    return rust_sqlite_wasm_host_fill_entropy(buf, len) == RUST_SQLITE_WASM_HOST_OK
-        ? len : 0;
-}
-
-int32_t rust_sqlite_wasm_host_epoch_timestamp_in_ms(int64_t *out) {
+int32_t sqlite_wasm_now_ms(int64_t *out) {
     uint64_t nanos;
     if (wasi_clock_time_get(WASI_CLOCK_REALTIME, 1000000, &nanos) != WASI_OK)
-        return RUST_SQLITE_WASM_HOST_UNAVAILABLE;
+        return 1;
     *out = (int64_t)(nanos / 1000000);
-    return RUST_SQLITE_WASM_HOST_OK;
+    return 0;
 }
 
-int32_t rust_sqlite_wasm_host_fill_entropy(uint8_t *buf, size_t len) {
-    if (len == 0) return RUST_SQLITE_WASM_HOST_OK;
-    if (len > PTRDIFF_MAX || buf == NULL) return RUST_SQLITE_WASM_HOST_UNAVAILABLE;
-    return wasi_random_get(buf, len) == WASI_OK
-        ? RUST_SQLITE_WASM_HOST_OK : RUST_SQLITE_WASM_HOST_UNAVAILABLE;
+int32_t sqlite_wasm_random(uint8_t *buf, size_t len) {
+    if (len == 0) return 0;
+    if (len > PTRDIFF_MAX || buf == NULL) return 1;
+    return wasi_random_get(buf, len) == WASI_OK ? 0 : 1;
 }
 
-int32_t rust_sqlite_wasm_host_localtime(int64_t unix_seconds,
-                                      rust_sqlite_wasm_local_time *out) {
+int32_t sqlite_wasm_tz_offset(int64_t unix_s, int32_t *out_s) {
     /* WASI preview1 does not expose the host's local time zone. */
-    (void)unix_seconds;
-    (void)out;
-    return RUST_SQLITE_WASM_HOST_UNSUPPORTED;
+    (void)unix_s;
+    (void)out_s;
+    return 1;
 }

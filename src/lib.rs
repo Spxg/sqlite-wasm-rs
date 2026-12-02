@@ -7,7 +7,7 @@
 
 extern crate alloc;
 
-pub mod host;
+mod host;
 mod shim;
 #[rustfmt::skip]
 #[allow(clippy::type_complexity)]
