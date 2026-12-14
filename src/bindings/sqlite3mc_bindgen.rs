@@ -24,10 +24,10 @@ extern "C" {
 }
 
 pub const SQLITE3MC_VERSION_MAJOR: i32 = 2;
-pub const SQLITE3MC_VERSION_MINOR: i32 = 7;
-pub const SQLITE3MC_VERSION_RELEASE: i32 = 1;
+pub const SQLITE3MC_VERSION_MINOR: i32 = 8;
+pub const SQLITE3MC_VERSION_RELEASE: i32 = 0;
 pub const SQLITE3MC_VERSION_SUBRELEASE: i32 = 0;
-pub const SQLITE3MC_VERSION_STRING: &::core::ffi::CStr = c"SQLite3 Multiple Ciphers 2.7.1";
+pub const SQLITE3MC_VERSION_STRING: &::core::ffi::CStr = c"SQLite3 Multiple Ciphers 2.8.0";
 pub const SQLITE_VERSION: &::core::ffi::CStr = c"3.54.1";
 pub const SQLITE_VERSION_NUMBER: i32 = 3054001;
 pub const SQLITE_SOURCE_ID: &::core::ffi::CStr = c"2026-10-16 14:45:20 555e07ef33f69a0957d24d8e555b702464a131d6f1607f4c3c1e4551e8e6ca76";
@@ -567,7 +567,15 @@ pub const CODEC_TYPE_SQLCIPHER: i32 = 4;
 pub const CODEC_TYPE_RC4: i32 = 5;
 pub const CODEC_TYPE_ASCON128: i32 = 6;
 pub const CODEC_TYPE_AEGIS: i32 = 7;
-pub const CODEC_TYPE_MAX_BUILTIN: i32 = 7;
+pub const CODEC_TYPE_AES256GCM: i32 = 8;
+pub const CODEC_TYPE_MAX_BUILTIN: i32 = 8;
+pub const CIPHER_PARAM_FLAG_DEFAULT_LOCKED: i32 = 1;
+pub const CIPHER_PARAM_FLAG_ENABLE_ONLY: i32 = 2;
+pub const CIPHER_PARAM_FLAG_NAMED_PRAGMA: i32 = 4;
+pub const CIPHER_PARAM_FLAG_NAMED_SQL: i32 = 8;
+pub const CIPHER_PARAM_FLAG_APPLY_FIRST: i32 = 16;
+pub const CIPHER_PARAM_FLAG_SELECTOR: i32 = 32;
+pub const CIPHER_PARAM_FLAG_NAME_ONLY: i32 = 64;
 extern "C" {
     pub static sqlite3_version: [::core::ffi::c_char; 0usize];
 }
@@ -3935,6 +3943,45 @@ extern "C" {
 extern "C" {
     pub fn sqlite3mc_version() -> *const ::core::ffi::c_char;
 }
+pub const _CipherParamValueSlot_CIPHER_PARAM_SLOT_VALUE: _CipherParamValueSlot = 0;
+pub const _CipherParamValueSlot_CIPHER_PARAM_SLOT_DEFAULT: _CipherParamValueSlot = 1;
+pub const _CipherParamValueSlot_CIPHER_PARAM_SLOT_MIN: _CipherParamValueSlot = 2;
+pub const _CipherParamValueSlot_CIPHER_PARAM_SLOT_MAX: _CipherParamValueSlot = 3;
+pub type _CipherParamValueSlot = ::core::ffi::c_uint;
+pub use self::_CipherParamValueSlot as CipherParamValueSlot;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _CipherParamAlias {
+    pub m_name: *const ::core::ffi::c_char,
+    pub m_value: ::core::ffi::c_int,
+}
+pub type CipherParamAlias = _CipherParamAlias;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _CipherParamOps {
+    pub m_nameToValue: ::core::option::Option<
+        unsafe extern "C" fn(zName: *const ::core::ffi::c_char) -> ::core::ffi::c_int,
+    >,
+    pub m_valueToName: ::core::option::Option<
+        unsafe extern "C" fn(iValue: ::core::ffi::c_int) -> *const ::core::ffi::c_char,
+    >,
+    pub m_check: ::core::option::Option<
+        unsafe extern "C" fn(
+            zCipher: *const ::core::ffi::c_char,
+            iValue: sqlite3_int64,
+        ) -> ::core::ffi::c_int,
+    >,
+    pub m_apply: ::core::option::Option<
+        unsafe extern "C" fn(
+            db: *mut sqlite3,
+            zCipher: *const ::core::ffi::c_char,
+            eSlot: CipherParamValueSlot,
+            iValue: ::core::ffi::c_int,
+        ),
+    >,
+    pub m_count: ::core::option::Option<unsafe extern "C" fn() -> ::core::ffi::c_int>,
+}
+pub type CipherParamOps = _CipherParamOps;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _CipherParams {
@@ -3943,6 +3990,9 @@ pub struct _CipherParams {
     pub m_default: ::core::ffi::c_int,
     pub m_minValue: ::core::ffi::c_int,
     pub m_maxValue: ::core::ffi::c_int,
+    pub m_flags: ::core::ffi::c_uint,
+    pub m_aliases: *const CipherParamAlias,
+    pub m_ops: *const CipherParamOps,
 }
 pub type CipherParams = _CipherParams;
 #[repr(C)]
