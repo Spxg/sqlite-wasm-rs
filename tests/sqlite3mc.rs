@@ -107,3 +107,50 @@ cipher_test!(test_cipher_chacha20, "chacha20");
 cipher_test!(test_cipher_sqlcipher, "sqlcipher");
 cipher_test!(test_cipher_rc4, "rc4");
 cipher_test!(test_cipher_ascon128, "ascon128");
+
+fn test_incremental_auto_vacuum(cipher: &str) {
+    let name = CString::new(format!("auto-vacuum-{cipher}.db")).unwrap();
+    let config = CString::new(format!(
+        "PRAGMA cipher='{cipher}'; PRAGMA key='My very secret passphrase';"
+    ))
+    .unwrap();
+
+    let db = Db::open(&name, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE);
+    assert_eq!(db.exec(&config), SQLITE_OK);
+    assert_eq!(
+        db.exec(c"PRAGMA auto_vacuum = INCREMENTAL; BEGIN IMMEDIATE;"),
+        SQLITE_OK
+    );
+    for n in 0..200 {
+        let sql = CString::new(format!(
+            "CREATE TABLE g{n} (id BLOB NOT NULL, n INTEGER, PRIMARY KEY (id, n)) STRICT;
+             CREATE INDEX g{n}_n ON g{n} (n);"
+        ))
+        .unwrap();
+        assert_eq!(db.exec(&sql), SQLITE_OK, "creating table g{n}");
+    }
+    assert_eq!(db.exec(c"COMMIT;"), SQLITE_OK);
+    drop(db);
+
+    // SAFETY: wasm_bindgen_test runs every test on the one thread that
+    // installed memvfs, and no connection to it is open here.
+    unsafe { vfs::memvfs::MemVfsUtil::get().unwrap() }
+        .remove(name.to_str().unwrap())
+        .unwrap();
+}
+
+macro_rules! auto_vacuum_test {
+    ($name:ident, $cipher:literal) => {
+        #[wasm_bindgen_test]
+        fn $name() {
+            test_incremental_auto_vacuum($cipher);
+        }
+    };
+}
+
+auto_vacuum_test!(test_incremental_auto_vacuum_aes128cbc, "aes128cbc");
+auto_vacuum_test!(test_incremental_auto_vacuum_aes256cbc, "aes256cbc");
+auto_vacuum_test!(test_incremental_auto_vacuum_chacha20, "chacha20");
+auto_vacuum_test!(test_incremental_auto_vacuum_sqlcipher, "sqlcipher");
+auto_vacuum_test!(test_incremental_auto_vacuum_rc4, "rc4");
+auto_vacuum_test!(test_incremental_auto_vacuum_ascon128, "ascon128");
