@@ -71,11 +71,10 @@ By default every SQLite call must stay on one thread.
 
 For shared-memory builds, set `CFLAGS_wasm32_unknown_unknown="-matomics -mbulk-memory"`.
 
-The `threadsafe` feature, which enables `wasm-bindgen`, compiles SQLite with `SQLITE_THREADSAFE=1`. Workers that share one module and its memory use SQLite concurrently once a mutex is set with `SQLITE_CONFIG_MUTEX`, for example by [`sqlite-wasm-mutex`](https://github.com/connetto-rs/sqlite-wasm-mutex). On shared memory, `sqlite3_initialize()` fails with `SQLITE_MISUSE` until then.
+The `threadsafe` feature, which enables `wasm-bindgen`, compiles SQLite with `SQLITE_THREADSAFE=1` and makes the memory VFS thread-safe. Workers that share one module and its memory use SQLite and the memory VFS concurrently once a mutex is set with `SQLITE_CONFIG_MUTEX`, for example by [`sqlite-wasm-mutex`](https://github.com/connetto-rs/sqlite-wasm-mutex). On shared memory, `sqlite3_initialize()` fails with `SQLITE_MISUSE` until then.
 
 * Browsers need `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` on the page to share memory with workers.
 * The browser main thread never waits, so `sqlite3_sleep` returns at once there.
-* Files of the memory VFS must all be opened and used on one worker. `:memory:` databases do not use them.
 * An OPFS `sahpool` works only from the worker that installed it.
 
 ## Use without wasm-bindgen

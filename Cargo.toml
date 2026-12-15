@@ -35,9 +35,9 @@ sqlite3mc = ["dep:sqlite3mc-src"]
 # <https://github.com/sqlcipher/sqlcipher>
 # <https://www.zetetic.net/sqlcipher/>
 sqlcipher = ["dep:sqlcipher-src"]
-# Builds SQLite with SQLITE_THREADSAFE=1. Enables `wasm-bindgen`.
+# Builds SQLite with SQLITE_THREADSAFE=1 and makes memvfs thread-safe. Enables `wasm-bindgen`.
 # On shared memory, initialization fails until a mutex is set with SQLITE_CONFIG_MUTEX.
-threadsafe = ["wasm-bindgen"]
+threadsafe = ["wasm-bindgen", "rsqlite-vfs/threadsafe"]
 
 [build-dependencies]
 cc = "1"
