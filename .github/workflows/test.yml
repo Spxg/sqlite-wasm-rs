@@ -118,7 +118,6 @@ jobs:
         cargo clippy --features wasm-bindgen,sqlite3mc,bindgen --target wasm32-unknown-unknown -- -D warnings
         cargo clippy --features wasm-bindgen,sqlcipher,bindgen --target wasm32-unknown-unknown -- -D warnings
         cargo clippy --features wasm-bindgen,threadsafe --target wasm32-unknown-unknown -- -D warnings
-        cargo clippy -p sqlite-wasm-mutex --all-targets --target wasm32-unknown-unknown -- -D warnings
 
   test_atomics:
     runs-on: ubuntu-latest
@@ -149,20 +148,11 @@ jobs:
     - name: Install wasm-pack
       run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
     - name: Lint shared-memory code (${{ matrix.features }})
-      env:
-        FEATURES: ${{ matrix.features }}
-      run: |
-        cargo clippy -p sqlite-wasm-rs --no-deps --all-targets --target wasm32-unknown-unknown --features "$FEATURES,threadsafe" -Z build-std=panic_abort,std -- -D warnings
-        cargo clippy -p sqlite-wasm-mutex --no-deps --all-targets --target wasm32-unknown-unknown --features "sqlite-wasm-rs/${FEATURES//,/,sqlite-wasm-rs/}" -Z build-std=panic_abort,std -- -D warnings
+      run: cargo clippy -p sqlite-wasm-rs --no-deps --all-targets --target wasm32-unknown-unknown --features ${{ matrix.features }},threadsafe -Z build-std=panic_abort,std -- -D warnings
     - name: Test shared-memory host adapter (${{ matrix.features }})
       run: wasm-pack test --chrome --headless --features ${{ matrix.features }} -Z build-std=panic_abort,std
     - name: Test SQLite initialization without a mutex (${{ matrix.features }})
       run: wasm-pack test --chrome --headless --features ${{ matrix.features }},threadsafe -Z build-std=panic_abort,std --test threadsafe_uninstalled
-    - name: Test SQLite across workers sharing memory (${{ matrix.features }})
-      working-directory: crates/sqlite-wasm-mutex
-      env:
-        FEATURES: ${{ matrix.features }}
-      run: wasm-pack test --chrome --headless --features "sqlite-wasm-rs/${FEATURES//,/,sqlite-wasm-rs/}" -Z build-std=panic_abort,std
 
   test_msrv:
     runs-on: ubuntu-latest
@@ -178,7 +168,6 @@ jobs:
         cargo build --features wasm-bindgen,sqlite3mc --target wasm32-unknown-unknown
         cargo build --features wasm-bindgen,sqlcipher --target wasm32-unknown-unknown
         cargo build --features wasm-bindgen,threadsafe --target wasm32-unknown-unknown
-        cargo build -p sqlite-wasm-mutex --target wasm32-unknown-unknown
 
   test_examples:
     runs-on: ubuntu-latest
