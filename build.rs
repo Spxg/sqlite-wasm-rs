@@ -62,7 +62,6 @@ impl Backend {
 
     fn threading(&self) -> &'static [&'static str] {
         if cfg!(feature = "threadsafe") {
-            // The mutex comes from src/mutex.rs through shim/threadsafe.h.
             &["-DSQLITE_THREADSAFE=1"]
         } else {
             self.single_thread
@@ -361,9 +360,6 @@ fn compile(backend: &Backend, source: &Path, source_dir: &Path) {
         .files(C_SOURCE.map(|s| format!("shim/musl/{s}")))
         .include(source_dir)
         .flags(backend.sqlite_flags());
-
-    #[cfg(feature = "threadsafe")]
-    cc.flag("-include").flag("shim/threadsafe.h");
 
     match backend.compile {
         Some(compile) => compile(cc, source_dir),

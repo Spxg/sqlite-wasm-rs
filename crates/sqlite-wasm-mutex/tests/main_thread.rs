@@ -4,8 +4,7 @@
 mod workers;
 
 use sqlite_wasm_rs::{
-    sqlite3_initialize, sqlite3_mutex_alloc, sqlite3_mutex_enter, sqlite3_mutex_leave,
-    SQLITE_MUTEX_STATIC_APP2, SQLITE_OK,
+    sqlite3_mutex_alloc, sqlite3_mutex_enter, sqlite3_mutex_leave, SQLITE_MUTEX_STATIC_APP2,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -31,8 +30,8 @@ async fn main_thread_spins_for_a_mutex_held_by_a_worker() {
         released: AtomicBool,
     }
 
-    // SAFETY: initialization has no precondition, and no worker uses SQLite yet.
-    assert_eq!(unsafe { sqlite3_initialize() }, SQLITE_OK);
+    // SAFETY: no worker uses SQLite yet.
+    unsafe { sqlite_wasm_mutex::install() }.unwrap();
     let flags = Arc::new(Flags::default());
     let holder = {
         let flags = flags.clone();

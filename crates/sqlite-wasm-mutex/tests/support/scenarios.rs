@@ -4,20 +4,19 @@
 
 use sqlite_wasm_rs::{
     sqlite3, sqlite3_busy_timeout, sqlite3_close, sqlite3_column_int64, sqlite3_errmsg,
-    sqlite3_exec, sqlite3_finalize, sqlite3_initialize, sqlite3_open_v2, sqlite3_prepare_v2,
-    sqlite3_step, SQLITE_DONE, SQLITE_OK, SQLITE_OPEN_CREATE, SQLITE_OPEN_FULLMUTEX,
-    SQLITE_OPEN_READWRITE, SQLITE_ROW,
+    sqlite3_exec, sqlite3_finalize, sqlite3_open_v2, sqlite3_prepare_v2, sqlite3_step, SQLITE_DONE,
+    SQLITE_OK, SQLITE_OPEN_CREATE, SQLITE_OPEN_FULLMUTEX, SQLITE_OPEN_READWRITE, SQLITE_ROW,
 };
 use std::ffi::{CStr, CString};
 use std::sync::{Arc, Barrier, Once};
 
 use crate::workers;
 
-/// Initializes SQLite on the calling thread, since concurrent first initialization is unsupported.
+/// Installs the mutex on the calling thread before any worker starts.
 pub fn init() {
     static INIT: Once = Once::new();
-    // SAFETY: initialization has no precondition.
-    INIT.call_once(|| assert_eq!(unsafe { sqlite3_initialize() }, SQLITE_OK));
+    // SAFETY: tests call this before spawning workers, so no other thread uses SQLite yet.
+    INIT.call_once(|| unsafe { sqlite_wasm_mutex::install() }.unwrap());
 }
 
 /// A connection opened through memvfs, serialized by SQLite so workers may share it.

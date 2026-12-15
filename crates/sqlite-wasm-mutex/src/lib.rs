@@ -1,41 +1,46 @@
-//! Recursive SQLite mutexes on Wasm atomics, installed as SQLite's default by `shim/threadsafe.h`.
-//!
-//! A contended mutex spins, then sleeps on threads that may block.
+#![doc = include_str!("../README.md")]
+#![no_std]
+#![cfg_attr(
+    target_feature = "atomics",
+    feature(stdarch_wasm_atomic_wait, thread_local)
+)]
+
+extern crate alloc;
 
 use alloc::alloc::{alloc, dealloc, Layout};
 use core::ffi::c_int;
 use core::hint::spin_loop;
 use core::sync::atomic::{AtomicI32, AtomicU32, AtomicUsize, Ordering};
-use rsqlite_vfs::ffi::{
-    SQLITE_BUSY, SQLITE_MISUSE, SQLITE_MUTEX_FAST, SQLITE_MUTEX_RECURSIVE,
+use sqlite_wasm_rs::{
+    sqlite3_config, sqlite3_initialize, sqlite3_mutex, sqlite3_mutex_methods, SQLITE_BUSY,
+    SQLITE_CONFIG_MUTEX, SQLITE_MISUSE, SQLITE_MUTEX_FAST, SQLITE_MUTEX_RECURSIVE,
     SQLITE_MUTEX_STATIC_MAIN, SQLITE_MUTEX_STATIC_VFS3, SQLITE_OK,
 };
 
-/// SQLite's opaque mutex handle. Every pointer to it is a [`Mutex`], either allocated by
-/// [`mutex_alloc`] and released by [`mutex_free`], or one of the [`STATICS`] that live for the
-/// whole program.
-#[repr(C)]
-struct sqlite3_mutex {
-    _unused: [u8; 0],
+/// Registers the mutex with `SQLITE_CONFIG_MUTEX` and initializes SQLite.
+///
+/// # Errors
+///
+/// The SQLite result code when SQLite is already initialized, or when this build cannot serve a
+/// shared memory because `cfg` lacks `atomics`, as on stable rustc.
+///
+/// # Safety
+///
+/// No other thread may use SQLite until this returns, since `sqlite3_config` is not thread-safe.
+pub unsafe fn install() -> Result<(), c_int> {
+    // SAFETY: the caller keeps other threads out of SQLite, and SQLite copies the static table.
+    let rc = unsafe { sqlite3_config(SQLITE_CONFIG_MUTEX, core::ptr::from_ref(&METHODS)) };
+    if rc != SQLITE_OK {
+        return Err(rc);
+    }
+    // SAFETY: the caller keeps other threads out of SQLite until initialization completes.
+    match unsafe { sqlite3_initialize() } {
+        SQLITE_OK => Ok(()),
+        rc => Err(rc),
+    }
 }
 
-/// `sqlite3_mutex_methods` from `sqlite3.h`, declared here because the Rust bindings are optional.
-/// SQLite copies the table and calls each method with the handles described on [`sqlite3_mutex`].
-#[repr(C)]
-struct sqlite3_mutex_methods {
-    xMutexInit: unsafe extern "C" fn() -> c_int,
-    xMutexEnd: unsafe extern "C" fn() -> c_int,
-    xMutexAlloc: unsafe extern "C" fn(c_int) -> *mut sqlite3_mutex,
-    xMutexFree: unsafe extern "C" fn(*mut sqlite3_mutex),
-    xMutexEnter: unsafe extern "C" fn(*mut sqlite3_mutex),
-    xMutexTry: unsafe extern "C" fn(*mut sqlite3_mutex) -> c_int,
-    xMutexLeave: unsafe extern "C" fn(*mut sqlite3_mutex),
-    xMutexHeld: unsafe extern "C" fn(*mut sqlite3_mutex) -> c_int,
-    xMutexNotheld: unsafe extern "C" fn(*mut sqlite3_mutex) -> c_int,
-}
-
-/// Attempts before a thread that may block goes to sleep.
-const SPINS: u32 = 100;
+const SPINS_BEFORE_SLEEP: u32 = 100;
 
 const FREE: i32 = 0;
 const LOCKED: i32 = 1;
@@ -116,7 +121,7 @@ impl Mutex {
     }
 
     fn acquire(&self) {
-        for _ in 0..SPINS {
+        for _ in 0..SPINS_BEFORE_SLEEP {
             if self.try_acquire() {
                 return;
             }
@@ -135,11 +140,18 @@ impl Mutex {
     }
 }
 
+/// The module's memory, viewed from JavaScript.
+fn memory() -> js_sys::WebAssembly::Memory {
+    use wasm_bindgen::JsCast;
+    wasm_bindgen::memory().unchecked_into()
+}
+
 #[cfg(target_feature = "atomics")]
 mod thread {
     use core::arch::wasm32::{memory_atomic_notify, memory_atomic_wait32};
     use core::cell::Cell;
     use core::sync::atomic::AtomicI32;
+    use js_sys::{Atomics, Int32Array};
 
     #[thread_local]
     static MARKER: u8 = 0;
@@ -148,6 +160,7 @@ mod thread {
 
     /// Unique among live threads, since every worker owns a separate TLS block.
     pub(super) fn id() -> usize {
+        // Only the address is compared, so dropping the provenance loses nothing.
         core::ptr::addr_of!(MARKER) as usize
     }
 
@@ -157,7 +170,12 @@ mod thread {
 
     /// Asks the host once per thread.
     pub(super) fn can_block() -> bool {
-        let answer = CAN_BLOCK.get().unwrap_or_else(crate::host::can_block);
+        let answer = CAN_BLOCK.get().unwrap_or_else(|| {
+            // `Atomics.wait` throws on unshared memory and where the thread may not block, and a
+            // zero timeout returns at once.
+            let words = Int32Array::new(&super::memory().buffer());
+            Atomics::wait_with_timeout(&words, 0, 0, 0.0).is_ok()
+        });
         CAN_BLOCK.set(Some(answer));
         answer
     }
@@ -169,7 +187,7 @@ mod thread {
     }
 
     pub(super) fn wake_one(state: &AtomicI32) {
-        // SAFETY: `state` is a live, aligned atomic in shared memory.
+        // SAFETY: `state` is a live, aligned atomic in the module's memory.
         unsafe { memory_atomic_notify(state.as_ptr(), 1) };
     }
 }
@@ -177,6 +195,7 @@ mod thread {
 #[cfg(not(target_feature = "atomics"))]
 mod thread {
     use core::sync::atomic::AtomicI32;
+    use wasm_bindgen::JsCast;
 
     // `id`, `wait` and `wake_one` assume one thread, which `supported` checks.
     pub(super) fn id() -> usize {
@@ -186,7 +205,11 @@ mod thread {
     /// Refuses shared memory, which `cfg` lacking `atomics` cannot serve, as on stable rustc
     /// even with `+atomics`.
     pub(super) fn supported() -> bool {
-        !crate::host::memory_is_shared()
+        // A `SharedArrayBuffer` is no `ArrayBuffer` instance. Testing for `ArrayBuffer` needs no
+        // `SharedArrayBuffer` global, which browsers omit without cross-origin isolation.
+        super::memory()
+            .buffer()
+            .is_instance_of::<js_sys::ArrayBuffer>()
     }
 
     pub(super) fn can_block() -> bool {
@@ -206,7 +229,7 @@ static STATICS: [Mutex; STATIC_COUNT] = [const { Mutex::new() }; STATIC_COUNT];
 
 /// # Safety
 ///
-/// `mutex` came from [`mutex_alloc`] and has not been freed.
+/// `mutex` came from [`mutex_alloc`] and, if dynamic, has not been freed.
 unsafe fn from_raw<'a>(mutex: *mut sqlite3_mutex) -> &'a Mutex {
     // SAFETY: the caller passes a live `Mutex` allocation or static, which is never mutated through `&`.
     unsafe { &*mutex.cast::<Mutex>() }
@@ -226,6 +249,8 @@ unsafe extern "C" fn mutex_end() -> c_int {
     SQLITE_OK
 }
 
+/// Returns a heap `Mutex` that SQLite releases through [`mutex_free`] for the dynamic kinds, and
+/// one of the [`STATICS`], never freed, for the static kinds.
 unsafe extern "C" fn mutex_alloc(kind: c_int) -> *mut sqlite3_mutex {
     match kind {
         SQLITE_MUTEX_FAST | SQLITE_MUTEX_RECURSIVE => {
@@ -282,20 +307,13 @@ unsafe extern "C" fn mutex_notheld(mutex: *mut sqlite3_mutex) -> c_int {
 }
 
 static METHODS: sqlite3_mutex_methods = sqlite3_mutex_methods {
-    xMutexInit: mutex_init,
-    xMutexEnd: mutex_end,
-    xMutexAlloc: mutex_alloc,
-    xMutexFree: mutex_free,
-    xMutexEnter: mutex_enter,
-    xMutexTry: mutex_try,
-    xMutexLeave: mutex_leave,
-    xMutexHeld: mutex_held,
-    xMutexNotheld: mutex_notheld,
+    xMutexInit: Some(mutex_init),
+    xMutexEnd: Some(mutex_end),
+    xMutexAlloc: Some(mutex_alloc),
+    xMutexFree: Some(mutex_free),
+    xMutexEnter: Some(mutex_enter),
+    xMutexTry: Some(mutex_try),
+    xMutexLeave: Some(mutex_leave),
+    xMutexHeld: Some(mutex_held),
+    xMutexNotheld: Some(mutex_notheld),
 };
-
-/// SQLite's default mutex methods, reached through the redirect in `shim/threadsafe.h`. The
-/// returned table is static and is never freed.
-#[no_mangle]
-extern "C" fn rust_sqlite_wasm_mutex_methods() -> *const sqlite3_mutex_methods {
-    &METHODS
-}

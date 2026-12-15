@@ -29,7 +29,7 @@ fn sqlite_is_threadsafe() {
     assert_eq!(unsafe { sqlite3_threadsafe() }, 1);
 }
 
-/// Also fails if SQLite stops calling `sqlite3DefaultMutex()`, since its no-op mutex lets the try succeed.
+/// Also fails under SQLite's no-op mutex, which lets the try succeed.
 #[wasm_bindgen_test]
 async fn mutex_excludes_other_workers_and_recurses() {
     #[derive(Default)]

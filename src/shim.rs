@@ -244,9 +244,29 @@ pub unsafe extern "C" fn rust_sqlite_wasm_calloc(num: c_size_t, size: c_size_t) 
 /// Must satisfy [`rsqlite_vfs::memvfs::install`]'s threading and ownership contract.
 #[no_mangle]
 pub unsafe extern "C" fn sqlite3_os_init() -> core::ffi::c_int {
+    // SAFETY: SQLite calls this after its mutex subsystem is initialized.
+    #[cfg(feature = "threadsafe")]
+    if host::memory_is_shared() && unsafe { no_op_mutex() } {
+        return rsqlite_vfs::ffi::SQLITE_MISUSE;
+    }
     match rsqlite_vfs::memvfs::install(WasmOsCallback, true) {
         Ok(_) => rsqlite_vfs::ffi::SQLITE_OK,
         Err(_) => rsqlite_vfs::ffi::SQLITE_ERROR,
+    }
+}
+
+/// Reports whether SQLite runs on its no-op mutex, which returns one address for every static mutex.
+///
+/// # Safety
+///
+/// SQLite's mutex subsystem is initialized.
+#[cfg(feature = "threadsafe")]
+unsafe fn no_op_mutex() -> bool {
+    use crate::bindings::{sqlite3_mutex_alloc, SQLITE_MUTEX_STATIC_MAIN, SQLITE_MUTEX_STATIC_MEM};
+    // SAFETY: the caller guarantees an initialized mutex subsystem, and static mutexes are never freed.
+    unsafe {
+        sqlite3_mutex_alloc(SQLITE_MUTEX_STATIC_MAIN)
+            == sqlite3_mutex_alloc(SQLITE_MUTEX_STATIC_MEM)
     }
 }
 
