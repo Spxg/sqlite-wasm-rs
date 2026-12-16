@@ -34,6 +34,10 @@ jobs:
       run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
     - name: Test unit and integration tests
       run: wasm-pack test --node --features ${{ matrix.features }}
+    - name: Link tests without section GC
+      env:
+        CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS: -Clink-args=--no-gc-sections
+      run: cargo test --no-run --target wasm32-unknown-unknown --features ${{ matrix.features }}
     - name: Test prebuilt libsqlite3.a
       if: matrix.features == 'wasm-bindgen'
       working-directory: examples/use-prebuild-lib
