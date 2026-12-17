@@ -244,9 +244,29 @@ pub unsafe extern "C" fn rust_sqlite_wasm_calloc(num: c_size_t, size: c_size_t) 
 /// Must satisfy [`rsqlite_vfs::memvfs::install`]'s threading and ownership contract.
 #[no_mangle]
 pub unsafe extern "C" fn sqlite3_os_init() -> core::ffi::c_int {
+    // SAFETY: SQLite calls this after its mutex subsystem is initialized.
+    #[cfg(feature = "threadsafe")]
+    if host::memory_is_shared() && unsafe { no_op_mutex() } {
+        return rsqlite_vfs::ffi::SQLITE_MISUSE;
+    }
     match rsqlite_vfs::memvfs::install(WasmOsCallback, true) {
         Ok(_) => rsqlite_vfs::ffi::SQLITE_OK,
         Err(_) => rsqlite_vfs::ffi::SQLITE_ERROR,
+    }
+}
+
+/// Reports whether SQLite runs on its no-op mutex, which returns one address for every static mutex.
+///
+/// # Safety
+///
+/// SQLite's mutex subsystem is initialized.
+#[cfg(feature = "threadsafe")]
+unsafe fn no_op_mutex() -> bool {
+    use crate::bindings::{sqlite3_mutex_alloc, SQLITE_MUTEX_STATIC_MAIN, SQLITE_MUTEX_STATIC_MEM};
+    // SAFETY: the caller guarantees an initialized mutex subsystem, and static mutexes are never freed.
+    unsafe {
+        sqlite3_mutex_alloc(SQLITE_MUTEX_STATIC_MAIN)
+            == sqlite3_mutex_alloc(SQLITE_MUTEX_STATIC_MEM)
     }
 }
 
@@ -307,11 +327,11 @@ mod tests {
             assert_eq!(sqlite3_shutdown(), SQLITE_OK, "failed to shutdown again");
 
             // Raw unregistration removes registry membership, not ownership.
-            use alloc::rc::Rc;
+            use alloc::sync::Arc;
             use core::time::Duration;
             use rsqlite_vfs::{memvfs, OsCallback, VfsResult};
             struct TrackedOs {
-                _token: Rc<()>,
+                _token: Arc<()>,
             }
             impl OsCallback for TrackedOs {
                 fn sleep(&self, duration: Duration) {
@@ -326,7 +346,7 @@ mod tests {
             }
             assert_eq!(sqlite3_initialize(), SQLITE_OK);
             memvfs::uninstall().unwrap();
-            let token = Rc::new(());
+            let token = Arc::new(());
             let util = memvfs::install(
                 TrackedOs {
                     _token: token.clone(),
@@ -342,10 +362,10 @@ mod tests {
             assert_eq!(reinstalled.export_db("detached.db").unwrap(), [42; 512]);
             drop(util);
             drop(reinstalled);
-            assert_eq!(Rc::strong_count(&token), 2);
+            assert_eq!(Arc::strong_count(&token), 2);
             assert_eq!(crate::sqlite3_vfs_unregister(original), SQLITE_OK);
             memvfs::uninstall().unwrap();
-            assert_eq!(Rc::strong_count(&token), 1);
+            assert_eq!(Arc::strong_count(&token), 1);
             assert_eq!(sqlite3_shutdown(), SQLITE_OK);
         }
     }

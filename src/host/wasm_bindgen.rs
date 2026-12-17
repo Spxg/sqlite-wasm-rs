@@ -39,6 +39,15 @@ pub(super) fn sleep(duration: Duration) {
     let _ = wait();
 }
 
+/// Reports whether the module's memory is shared, for the `threadsafe` feature.
+#[cfg(feature = "threadsafe")]
+pub(crate) fn memory_is_shared() -> bool {
+    let memory = wasm_bindgen::memory().unchecked_into::<WebAssembly::Memory>();
+    // A `SharedArrayBuffer` is no `ArrayBuffer` instance. Testing for `ArrayBuffer` needs no
+    // `SharedArrayBuffer` global, which browsers omit without cross-origin isolation.
+    !memory.buffer().is_instance_of::<js_sys::ArrayBuffer>()
+}
+
 /// Returns UTC Unix milliseconds from JavaScript's clock.
 pub(super) fn now_ms() -> Option<i64> {
     let milliseconds = Date::now();
