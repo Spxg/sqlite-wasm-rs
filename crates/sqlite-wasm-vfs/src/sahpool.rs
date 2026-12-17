@@ -907,6 +907,34 @@ impl OpfsSAHPool {
         Ok(true)
     }
 
+    fn rename_file(&self, from: &str, to: &str) -> Result<()> {
+        self.check_active()?;
+        validate_filename(to)?;
+
+        let mut files = self.map_filename_to_file.borrow_mut();
+        let file = files
+            .get(from)
+            .ok_or_else(|| OpfsSAHError::FileNotFound(from.into()))?;
+        if file.open_count.get() != 0 {
+            return Err(OpfsSAHError::FileInUse(from.into()));
+        }
+        if files.contains_key(to) {
+            return Err(OpfsSAHError::FileExists(to.into()));
+        }
+
+        // Overwrite the entire name field, leaving the flags and data intact.
+        let mut name = [0; HEADER_MAX_FILENAME_SIZE];
+        name[..to.len()].copy_from_slice(to.as_bytes());
+        if let Err(err) = file.write_at(&name, 0.0).and_then(|()| file.flush()) {
+            self.needs_recovery.set(true);
+            return Err(err);
+        }
+
+        let file = files.remove(from).unwrap();
+        files.insert(to.into(), file);
+        Ok(())
+    }
+
     fn with_new_file(
         &self,
         filename: &str,
@@ -1653,6 +1681,23 @@ impl DbTransfer for OpfsSAHPoolUtil {
 }
 
 impl OpfsSAHPoolUtil {
+    /// Renames a closed file in place without copying its contents or using another slot.
+    ///
+    /// Requires an active pool with no management operation or transfer in progress.
+    /// The destination must be unused, nonempty, NUL-free and at most 499 UTF-8 bytes.
+    /// An existing destination, including `from` itself, is never overwritten.
+    ///
+    /// Only this file is renamed. Before renaming a database, close it and ensure
+    /// that neither name has a journal or WAL needed for recovery. This method
+    /// does not check or move companion files.
+    ///
+    /// A crash can interrupt the rename. After a header write or flush error,
+    /// close all databases and call [`Self::pause`] and [`Self::resume`] to
+    /// reload the names from storage.
+    pub fn rename(&self, from: &str, to: &str) -> Result<()> {
+        self.pool.rename_file(from, to)
+    }
+
     /// Returns the held slot count, including assigned and quarantined slots.
     ///
     /// Returns zero while paused or after uninstall.

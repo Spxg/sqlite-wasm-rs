@@ -309,6 +309,78 @@ async fn test_file_management() {
 }
 
 #[wasm_bindgen_test]
+async fn test_rename() {
+    let util = pool("rename", 2).await;
+    let db = Db::open("rename", "staging.db");
+    db.exec(c"PRAGMA journal_mode=PERSIST; CREATE TABLE t(n); INSERT INTO t VALUES(42);");
+    assert!(matches!(
+        util.rename("staging.db", "new.db"),
+        Err(OpfsSAHError::FileInUse(_))
+    ));
+    drop(db);
+
+    // Both slots are occupied. The retained journal belongs to a clean commit.
+    assert_eq!(util.len().unwrap(), util.capacity());
+    assert!(matches!(
+        util.rename("missing", "new.db"),
+        Err(OpfsSAHError::FileNotFound(_))
+    ));
+    for name in ["staging.db", "staging.db-journal"] {
+        assert!(matches!(
+            util.rename("staging.db", name),
+            Err(OpfsSAHError::FileExists(_))
+        ));
+    }
+    for name in ["", "has\0nul", &"x".repeat(500)] {
+        assert!(matches!(
+            util.rename("staging.db", name),
+            Err(OpfsSAHError::InvalidFilename(_))
+        ));
+    }
+
+    util.rename("staging.db", "新.db").unwrap();
+    assert!(!util.contains("staging.db").unwrap());
+    assert!(util.contains("新.db").unwrap());
+    assert!(util.contains("staging.db-journal").unwrap());
+    assert_eq!(util.capacity(), 2);
+
+    util.pause().unwrap();
+    assert!(matches!(
+        util.rename("新.db", "other.db"),
+        Err(OpfsSAHError::Paused)
+    ));
+    util.resume().await.unwrap();
+    assert!(!util.contains("staging.db").unwrap());
+    assert!(util.contains("staging.db-journal").unwrap());
+    let db = Db::open("rename", "新.db");
+    assert_eq!(db.scalar(c"SELECT n FROM t"), 42);
+    drop(db);
+    unsafe { util.uninstall().unwrap() };
+}
+
+#[wasm_bindgen_test]
+async fn test_rename_failure() {
+    let util = pool("rename-failure", 1).await;
+    for method in ["write", "flush"] {
+        util.import_db_unchecked("before", b"contents").unwrap();
+        let fault = Restore(fail_next(method, 1, "UnknownError"));
+        let error = util.rename("before", "after").unwrap_err();
+        drop(fault);
+        assert!(matches!(error, OpfsSAHError::Opfs { .. }));
+        assert!(matches!(util.names(), Err(OpfsSAHError::NeedsRecovery)));
+
+        util.pause().unwrap();
+        util.resume().await.unwrap();
+        let names = util.names().unwrap();
+        assert_eq!(names.len(), 1);
+        assert!(matches!(names[0].as_str(), "before" | "after"));
+        assert_eq!(util.export_db(&names[0]).unwrap(), b"contents");
+        util.clear().unwrap();
+    }
+    unsafe { util.uninstall().unwrap() };
+}
+
+#[wasm_bindgen_test]
 async fn test_transfer_roundtrip() {
     let util = pool("transfer", 4).await;
     let db = Db::open("transfer", "source.db");
@@ -693,6 +765,10 @@ async fn test_busy_guards() {
     drop(db);
 
     let import = util.begin_import_unchecked("pending", 3).unwrap();
+    assert!(matches!(
+        util.rename("main.db", "new.db"),
+        Err(OpfsSAHError::Busy)
+    ));
     assert!(matches!(util.contains("main.db"), Err(OpfsSAHError::Busy)));
     assert!(matches!(util.names(), Err(OpfsSAHError::Busy)));
     assert!(matches!(util.len(), Err(OpfsSAHError::Busy)));
