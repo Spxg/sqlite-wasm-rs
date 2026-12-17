@@ -5,6 +5,8 @@ use rsqlite_vfs::{OsCallback, VfsError, VfsErrorCode, VfsResult};
 
 #[cfg(feature = "wasm-bindgen")]
 mod wasm_bindgen;
+#[cfg(feature = "threadsafe")]
+pub(crate) use wasm_bindgen::memory_is_shared;
 
 #[cfg(not(feature = "wasm-bindgen"))]
 mod ffi {
