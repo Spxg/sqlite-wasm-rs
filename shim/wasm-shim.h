@@ -67,14 +67,17 @@
 
 #define fopen rust_sqlite_wasm_fopen
 #define fprintf rust_sqlite_wasm_fprintf
-#define sprintf rust_sqlite_wasm_sprintf
-#define printf rust_sqlite_wasm_printf
-#define vprintf rust_sqlite_wasm_vprintf
-#define snprintf rust_sqlite_wasm_snprintf
-#define vsnprintf rust_sqlite_wasm_vsnprintf
-#define vsprintf rust_sqlite_wasm_vsprintf
 #define rename rust_sqlite_wasm_rename
 #define atexit rust_sqlite_wasm_atexit
+
+/* mpaland/printf maps the standard names to functions ending in '_'. */
+#define printf_ rust_sqlite_wasm_printf
+#define vprintf_ rust_sqlite_wasm_vprintf
+#define sprintf_ rust_sqlite_wasm_sprintf
+#define snprintf_ rust_sqlite_wasm_snprintf
+#define vsnprintf_ rust_sqlite_wasm_vsnprintf
+
+#include "printf/printf.h"
 
 #include <stdio.h>
 
