@@ -296,7 +296,7 @@ fn shim_build() -> cc::Build {
 }
 
 fn compile(backend: &Backend, source: &Path, source_dir: &Path) {
-    const C_SOURCE: [&str; 36] = [
+    const C_SOURCE: [&str; 37] = [
         // string
         "string/memchr.c",
         "string/memrchr.c",
@@ -323,6 +323,7 @@ fn compile(backend: &Backend, source: &Path, source_dir: &Path) {
         "stdlib/strtol.c",
         // math
         "math/__fpclassifyl.c",
+        "math/__signbitl.c",
         "math/acosh.c",
         "math/asinh.c",
         "math/atanh.c",
