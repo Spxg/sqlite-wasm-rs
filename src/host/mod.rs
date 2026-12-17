@@ -5,6 +5,10 @@ use rsqlite_vfs::{OsCallback, VfsError, VfsErrorCode, VfsResult};
 
 #[cfg(feature = "wasm-bindgen")]
 mod wasm_bindgen;
+#[cfg(all(feature = "threadsafe", target_feature = "atomics"))]
+pub(crate) use wasm_bindgen::can_block;
+#[cfg(all(feature = "threadsafe", not(target_feature = "atomics")))]
+pub(crate) use wasm_bindgen::memory_is_shared;
 
 #[cfg(not(feature = "wasm-bindgen"))]
 mod ffi {
