@@ -289,7 +289,7 @@ fn shim_build() -> cc::Build {
         .include("shim")
         .include("shim/musl/arch/generic")
         .include("shim/musl/include")
-        .flag("-DPRINTF_ALIAS_STANDARD_FUNCTION_NAMES_HARD")
+        .flag("-DPRINTF_DISABLE_SUPPORT_PUTCHAR")
         .flag("-include")
         .flag("shim/wasm-shim.h");
     cc

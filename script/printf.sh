@@ -1,5 +1,13 @@
-TAG=6.4.0
-curl -L https://github.com/eyalroz/printf/archive/refs/tags/v$TAG.zip > $TAG.zip
-unzip -p "$TAG.zip" "printf-$TAG/src/printf/printf.c" > "shim/printf/printf.c"
-unzip -p "$TAG.zip" "printf-$TAG/src/printf/printf.h" > "shim/printf/printf.h"
-rm $TAG.zip
+#!/bin/sh
+set -eu
+
+tag=v4.2.2
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+curl -fsSL "https://github.com/mpaland/printf/archive/refs/tags/$tag.tar.gz" -o "$tmp/printf.tar.gz"
+tar -xzf "$tmp/printf.tar.gz" -C "$tmp" --strip-components=1 \
+    "printf-${tag#v}/printf.c" "printf-${tag#v}/printf.h"
+for file in printf.c printf.h; do
+    sed 's/[[:blank:]]*$//' "$tmp/$file" > "shim/printf/$file"
+done
