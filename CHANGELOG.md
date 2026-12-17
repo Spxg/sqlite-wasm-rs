@@ -1,6 +1,43 @@
 # `sqlite-wasm-rs` Change Log
 --------------------------------------------------------------------------------
 
+## [0.7.1](https://github.com/Spxg/sqlite-wasm-rs/compare/0.7.0...0.7.1)
+
+### Changed
+
+* Update SQLite to 3.55.0.
+
+* Update SQLCipher to 4.22.0 (SQLite 3.55.0) through `sqlcipher-src` 422.0.0.
+  [#229](https://github.com/Spxg/sqlite-wasm-rs/pull/229)
+
+* Update SQLite3MC to 2.8.0 (SQLite 3.54.1) through `sqlite3mc-src` 208.0.0.
+  [#227](https://github.com/Spxg/sqlite-wasm-rs/pull/227)
+
+  **Compatibility note for `sqlite3mc` users.** The layout of `CipherParams`
+  has changed. If you construct it with a Rust struct literal, add
+  `m_flags: 0`, `m_aliases: core::ptr::null()` and `m_ops: core::ptr::null()`
+  to retain the previous behavior. Use `..` in patterns that omit these fields.
+
+### Fixed
+
+* Fix the undefined `putchar_` symbol when linking Wasm with `--no-gc-sections`
+  by switching the shim to `mpaland/printf` 4.2.2 with character output disabled.
+  [#230](https://github.com/Spxg/sqlite-wasm-rs/pull/230)
+  [#228](https://github.com/Spxg/sqlite-wasm-rs/pull/228)
+
+### sqlite-wasm-vfs 0.3.1
+
+* Add `OpfsSAHPoolUtil::rename` to rename a closed file without copying its
+  contents or allocating another slot. It rejects existing destinations and
+  leaves journal and WAL files untouched. A crash can interrupt the rename.
+  [#231](https://github.com/Spxg/sqlite-wasm-rs/pull/231)
+
+* Add `OpfsSAHPoolUtil::last_error` to read the last VFS error the pool
+  reported to SQLite. The error remains available after successful operations.
+  [#220](https://github.com/Spxg/sqlite-wasm-rs/pull/220)
+
+--------------------------------------------------------------------------------
+
 ## [0.7.0](https://github.com/Spxg/sqlite-wasm-rs/compare/0.6.3...0.7.0)
 
 ### Breaking changes
