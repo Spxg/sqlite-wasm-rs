@@ -1,4 +1,6 @@
 fn main() {
+    println!("cargo::rerun-if-changed=cc");
+
     let mut cc = cc::Build::new();
 
     cc.warnings(false)
