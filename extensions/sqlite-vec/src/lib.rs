@@ -1,9 +1,21 @@
 #![doc = include_str!("../README.md")]
 #![cfg_attr(not(test), no_std)]
 
+use core::ffi::{c_char, c_int, c_void};
+
 #[link(name = "wsqlite_vec0")]
 extern "C" {
-    pub fn sqlite3_vec_init();
+    /// Registers the extension on one connection, as declared in `sqlite-vec.h`.
+    ///
+    /// `db` is a `sqlite3 *` and `api` an unused `const sqlite3_api_routines *`,
+    /// kept untyped because this crate does not depend on any SQLite bindings.
+    /// `err_msg` must be valid for writes: it receives a message on failure,
+    /// to be released with `sqlite3_free`.
+    pub fn sqlite3_vec_init(
+        db: *mut c_void,
+        err_msg: *mut *mut c_char,
+        api: *const c_void,
+    ) -> c_int;
 }
 
 #[cfg(test)]
@@ -11,10 +23,31 @@ mod tests {
     use super::*;
 
     use sqlite_wasm_rs::*;
-    use std::{
-        ffi::{c_char, c_int, CStr},
-        ptr,
-    };
+    use std::{ffi::CStr, ptr};
+
+    #[wasm_bindgen_test::wasm_bindgen_test]
+    fn test_init_single_connection() {
+        unsafe {
+            let mut db = ptr::null_mut();
+            assert_eq!(sqlite3_open(c":memory:".as_ptr(), &mut db), SQLITE_OK);
+            let mut err_msg = ptr::null_mut();
+            assert_eq!(
+                sqlite3_vec_init(db.cast(), &mut err_msg, ptr::null()),
+                SQLITE_OK
+            );
+            assert_eq!(
+                sqlite3_exec(
+                    db,
+                    c"SELECT vec_version()".as_ptr(),
+                    None,
+                    ptr::null_mut(),
+                    ptr::null_mut(),
+                ),
+                SQLITE_OK
+            );
+            assert_eq!(sqlite3_close(db), SQLITE_OK);
+        }
+    }
 
     #[wasm_bindgen_test::wasm_bindgen_test]
     fn test_auto_extension() {
